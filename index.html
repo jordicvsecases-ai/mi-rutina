@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://*.workers.dev https://generativelanguage.googleapis.com https://api.deepseek.com https://fonts.googleapis.com https://fonts.gstatic.com; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex">
+<title>Mi rutina de gimnasio</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#17191c"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Mi rutina">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="app.css"></head><body>
+<main id="view"></main>
+<div id="timer" hidden role="timer"><i id="tbar"></i><button id="tless" aria-label="Quitar 15 segundos">−15</button><b id="tleft">0:00</b><button id="tmore" aria-label="Añadir 15 segundos">+15</button><button id="tskip">Saltar</button></div>
+<nav id="tabs" aria-label="Secciones">
+<a href="#hoy"><svg viewBox="0 0 24 24"><path d="M2 12h20M6 6v12M18 6v12M3.500 9v6M20.500 9v6"/></svg>Hoy</a>
+<a href="#rutina"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Rutina</a>
+<a href="#progreso"><svg viewBox="0 0 24 24"><path d="M4 19h16M5 15l5-5 4 3 6-7"/></svg>Progreso</a>
+<a href="#historial"><svg viewBox="0 0 24 24"><path d="M4 5h16v15H4zM4 10h16M9 3v4M15 3v4"/></svg>Historial</a>
+<a href="#ajustes"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Ajustes</a></nav>
+<div id="toast" role="status" hidden></div>
+<script src="data.js"></script><script src="anim.js"></script><script src="coach.js"></script><script src="plan.js"></script>
+<script src="sync.js"></script><script src="nube.js"></script><script src="ia.js"></script><script src="app.js"></script>
+</body></html>

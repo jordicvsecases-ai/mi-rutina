@@ -1,0 +1,36 @@
+// Reglas fijas del plan: funcionan sin conexión y sin IA. Son funciones puras: solo dependen de lo que reciben.
+// Alternativas para cuando la máquina está ocupada. La IA solo puede elegir de esta lista.
+const ALT = { m1: ['s2', 'm2', 'm3'], m2: ['s2', 'm1', 'm3'], m3: ['s4', 's2'], m4: ['d1'], m5: ['d1'], m6: ['d10', 'd3'], m7: ['d10', 'd3'], x1: ['s1'], x2: ['s3', 'x3'], x3: ['s3', 'x2'], x4: ['s6'], x5: ['d9', 'd2', 'x6'], x6: ['d9', 'd2', 'x5'], x7: ['s6'],
+  j1: ['j3'], j8: ['j2', 'j4'], j3: ['j1'], j4: ['j2', 'j8'], j7: ['d8'], j72: ['d8'], j73: ['d8'], s1: ['x1'], s2: ['m2', 'm1', 'm3'], s3: ['x2', 'x3'], s4: ['m3'], s5: ['s1'], s6: ['x4'], d1: ['m5'], d9: ['x5', 'x6', 'd2'], d10: ['m7', 'd3', 'm6'], d4: ['d2', 'x6'], d8: ['j7'], d82: ['j7'] };
+// Versión más difícil de cada ejercicio sin peso.
+const CHAIN = { j7: 'j72', j72: 'j73', d8: 'd82', j6: 'j62', s8: 's82' };
+// DIA-PLAN (este trozo se copia también en el servidor, para que los avisos sigan la misma regla)
+function diaPlan(D, hoy, logs, skip) { // qué entreno toca el día D. Devuelve { id, rec } o { id: null } si se descansa
+  const sum = (s, n) => { const [y, m, d] = s.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); };
+  const wd = new Date(D + 'T00:00:00Z').getUTCDay(), mon = sum(D, -((wd + 6) % 7)), thu = sum(mon, 3), def = { 2: 'm', 3: 'x', 4: 'j', 6: 's', 0: 'd' }[wd] || null;
+  if ((wd !== 4 && wd !== 5) || skip === mon || !logs.length) return { id: def };
+  const did = (id, before) => logs.some(l => l.day === id && l.date >= mon && l.date < before), lim = hoy < thu ? hoy : thu;
+  const miss = [['m', 1], ['x', 2]].filter(([id, n]) => sum(mon, n) < lim && !did(id, thu)).map(x => x[0])[0]; // solo se recupera uno por semana
+  if (wd === 4) return miss ? { id: miss, rec: true } : { id: 'j' };
+  if (did('j', D)) return { id: null };
+  return miss || thu < hoy ? { id: 'j', rec: true } : { id: null };
+}
+// FIN-DIA-PLAN
+const soft = l => !!(l.flo || l.des); // días que no cuentan para calcular los próximos pesos
+const daysTo = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+function subida(id, logs, sets) { // ¿dos veces seguidas al máximo en todas las series? logs: del más nuevo al más viejo
+  if (!CHAIN[id]) return null; const L = logs.filter(l => !soft(l) && l.ex[id]?.some(s => s.ok)).slice(0, 2);
+  return L.length === 2 && L.every(l => { const k = l.ex[id].filter(s => s.ok); return k.length >= sets.length && k.every((s, i) => s.r >= (sets[i] || sets.at(-1))[1]); }) ? CHAIN[id] : null;
+}
+function descarga(logs, hoy, last, no) { // 2 semanas seguidas bajando en 3 o más ejercicios, o muchos días flojos
+  if (last && daysTo(last, hoy) < 35 || no && daysTo(no, hoy) < 14) return null;
+  const old = [...logs].sort((a, b) => a.date.localeCompare(b.date)), win = d => { const n = daysTo(d, hoy); return n < 0 ? -1 : n < 7 ? 0 : n < 14 ? 1 : -1; }, drops = [new Set(), new Set()], flo = [0, 0], prev = {};
+  const top = (id, l) => { const k = l.ex[id].filter(s => s.ok && s.r); if (!k.length) return null; const u = EX[id].u; return u === 'kg' ? { v: Math.max(...k.map(s => (s.w || 0) * (1 + Math.min(s.r, 15) / 30))) } : u === 'ayuda' ? k.reduce((a, s) => s.w < a.w || s.w === a.w && s.r > a.r ? s : a) : { v: Math.max(...k.map(s => s.r)) }; };
+  for (const l of old) { const w = win(l.date); if (l.flo && w >= 0) flo[w]++; if (soft(l)) continue;
+    for (const id in l.ex) { const b = top(id, l), a = prev[id]; if (!b) continue; prev[id] = b; if (!a || w < 0) continue; const u = EX[id].u;
+      if (u === 'kg' ? b.v < a.v * .96 : u === 'ayuda' ? b.w > a.w || b.w === a.w && b.r <= a.r - 2 : b.v <= a.v - 2) drops[w].add(id); } }
+  if (drops[0].size >= 3 && drops[1].size >= 3) return `Llevas 2 semanas seguidas bajando en varios ejercicios (${drops[0].size} esta semana).`;
+  if (flo[0] && flo[1] && flo[0] + flo[1] >= 3) return `Has tenido ${flo[0] + flo[1]} días flojos en 2 semanas.`;
+  return null;
+}
+if (typeof module !== 'undefined') module.exports = { ALT, CHAIN, diaPlan, soft, subida, descarga };
