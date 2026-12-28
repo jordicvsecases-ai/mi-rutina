@@ -1,20 +1,21 @@
 // Conexión con la IA. La clave se guarda aparte: no entra en la copia de seguridad. Con el perfil conectado viaja por tu servidor a tus otros dispositivos.
 const IA = (() => {
-  const K = 'rutina.v1.ia', MODELS = { gemini: ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-flash-latest'], deepseek: ['deepseek-flash'] };
+  const K = 'rutina.v1.ia', MODELS = { gemini: ['gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.8-flash'], deepseek: ['deepseek-flash'] };
   // «at» dice cuándo se cambió la clave: con el perfil conectado gana la más reciente, y borrarla también viaja
   const get = () => { try { const o = JSON.parse(localStorage.getItem(K)); if (o && typeof o.key === 'string') return { prov: o.prov === 'deepseek' ? 'deepseek' : 'gemini', key: o.key, at: +o.at || (o.key ? 1 : 0) }; } catch {} return { prov: 'gemini', key: '', at: 0 }; };
   const set = (prov, key, at) => { at ||= Math.max(Date.now(), get().at + 1); try { localStorage.setItem(K, JSON.stringify({ prov, key, at })); return true; } catch { return false; } };
   const err = (m, retry) => Object.assign(Error(m), { retry, mine: true });
   async function call(prov, key, model, system, msgs) {
-    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 45000); let r;
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 25000); let r, j;
     try {
       r = prov === 'gemini'
         ? await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: 'POST', signal: ctl.signal, headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
           body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: msgs.map(m => ({ role: m.yo ? 'user' : 'model', parts: [{ text: m.t }] })), generationConfig: { responseMimeType: 'application/json' } }) })
         : await fetch('https://api.deepseek.com/chat/completions', { method: 'POST', signal: ctl.signal, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key },
           body: JSON.stringify({ model, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: system }, ...msgs.map(m => ({ role: m.yo ? 'user' : 'assistant', content: m.t }))] }) });
-    } catch (e) { throw err(e.name === 'AbortError' ? 'La IA tarda demasiado. Prueba otra vez.' : navigator.onLine === false ? 'No tienes conexión. El resto de la app funciona igual.' : 'No consigo conectar con la IA. Prueba otra vez en un momento.'); } finally { clearTimeout(t); }
-    const j = await r.json().catch(() => ({})), why = JSON.stringify(j.error || '');
+      j = await r.json().catch(e => { if (e.name === 'AbortError') throw e; return {}; });
+    } catch (e) { throw err(e.name === 'AbortError' ? 'La IA tarda demasiado. Prueba otra vez.' : navigator.onLine === false ? 'No tienes conexión. El resto de la app funciona igual.' : 'No consigo conectar con la IA. Prueba otra vez en un momento.', navigator.onLine !== false); } finally { clearTimeout(t); }
+    const why = JSON.stringify(j.error || '');
     if (!r.ok) {
       if (r.status === 401 || r.status === 403 || /API_KEY_INVALID|API key not valid/i.test(why)) throw err('La clave no vale o está bloqueada. Revísala en Ajustes.');
       if (r.status === 402) throw err('Te has quedado sin saldo en DeepSeek. El resto de la app funciona igual.');
@@ -31,8 +32,9 @@ const IA = (() => {
     return o && typeof o === 'object' && typeof o.texto === 'string' ? { texto: o.texto.slice(0, 3000), propuestas: Array.isArray(o.propuestas) ? o.propuestas.slice(0, 12) : [] } : { texto: o ? 'No he entendido la respuesta de la IA. Pregunta otra vez.' : txt.slice(0, 3000), propuestas: [] };
   }
   async function ask(system, msgs) {
+    const L = []; for (const m of msgs) { const u = L.at(-1); if (u && !u.yo === !m.yo) u.t += '\n' + m.t; else if (u || m.yo) L.push({ yo: m.yo, t: m.t }); } // la IA espera turnos alternos y que empiece él
     const { prov, key } = get(); if (!key) throw err('Falta la clave. Pégala en Ajustes.'); let last;
-    for (const m of MODELS[prov]) { try { return read(await call(prov, key, m, system, msgs)); } catch (e) { last = e; if (!e.retry) throw e; } }
+    for (const m of MODELS[prov]) { try { return read(await call(prov, key, m, system, L)); } catch (e) { last = e; if (!e.retry) throw e; } }
     throw last;
   }
   return { get, set, ask, read };

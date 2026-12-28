@@ -436,6 +436,8 @@ function drawIA() {
   if ($('iax')) $('iax').onclick = () => { IA.set(IA.get().prov, ''); Nube.later(); drawIA(); toast(Nube.code() ? 'Clave borrada en tus dispositivos.' : 'Clave borrada de este dispositivo.'); };
 }
 let chat = [], busyIA = false;
+let visto = null; // el ejercicio desde el que se abrió el asistente
+addEventListener('hashchange', e => { const o = new URL(e.oldURL).hash; if (location.hash !== '#asistente') visto = null; else if (o.startsWith('#ex-') && EX[o.slice(4)]) { visto = o.slice(4); if (!S.cur) pick = dayOf(visto).id; } });
 function iaContext() { // lo que ve la IA. Nunca el nombre, la altura ni el peso corporal
   const d = hoyDia(), L = S.cur ? ids(S.cur) : exs(d.id), all = id => `${id} = ${EX[id].n}`;
   return `Eres el asistente de una app de gimnasio personal. Hablas español de España, muy sencillo y breve (máximo 120 palabras), sin tecnicismos ni markdown.
@@ -453,7 +455,7 @@ PROPUESTAS
 - subir_nivel: cambiar para siempre "ejercicio" por su versión más difícil. Solo los de SIGUIENTE NIVEL.
 - descarga: 7 días con la mitad de series. Solo si lleva unas 2 semanas muy cansado o bajando.
 - no_recuperar: esta semana no recuperar el día perdido.
-HOY: ${new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })}. Entreno que se está mirando: ${d.name}, ${d.focus}.${S.cur ? ` Abierto${S.cur.flo ? ', marcado como día flojo' : ''}.` : ' Sin empezar.'}${desOn(iso()) ? ' Está en semana de descarga.' : ''}
+HOY: ${new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })}. Entreno que se está mirando: ${d.name}, ${d.focus}.${S.cur ? ` Abierto${S.cur.flo ? ', marcado como día flojo' : ''}.` : ' Sin empezar.'}${desOn(iso()) ? ' Está en semana de descarga.' : ''}${has(visto) ? ` Ha abierto el asistente desde ${all(visto)}: si no nombra otro ejercicio, se refiere a ese.` : ''}
 EJERCICIOS (id = nombre | plan | hoy | hechas | descanso)
 ${L.map(id => `${all(id)} | ${scheme(id)} | ${rows(id).every(s => EX[id].t == null || s.w != null) ? brief(id, rows(id)) : 'primera vez, elige él'} | ${count(S.cur, id)} de ${plan(id).length} | ${EX[id].r} s${advise(id) ? ` | motivo: ${advise(id).t}. ${advise(id).why}` : ''}`).join('\n')}
 ALTERNATIVAS
@@ -497,7 +499,7 @@ function escuchar() {
 function asistente() {
   const k = IA.get().key; view.innerHTML = `<div class="pad"><a href="#hoy" style="text-decoration:none;font-weight:600;min-height:44px;display:inline-flex;align-items:center">‹ Volver</a><h1>Asistente</h1>
   ${framed ? '<p class="note">El asistente solo funciona en la app instalada desde GitHub. Aquí tienes sin IA «Hoy estoy flojo», en Hoy, y «Máquina ocupada», en cada ejercicio.</p>' : !k ? '<p class="note">Falta la clave de la IA. <a href="#ajustes">Pégala en Ajustes</a>. Mientras, tienes sin IA «Máquina ocupada», en cada ejercicio.</p>' : `
-  <p class="mut" style="margin-top:6px">Sobre tu entreno: ${hoyDia().name}. No cambia nada sin tu permiso.</p><div class="chat" id="chat" aria-live="polite"></div>
+  <p class="mut" style="margin-top:6px">Sobre tu entreno: ${hoyDia().name}.${has(visto) ? ` Ejercicio: ${EX[visto].n}.` : ''} No cambia nada sin tu permiso.</p><div class="chat" id="chat" aria-live="polite"></div>
   ${chat.length ? '' : `<div class="tools">${['Tengo molestias', 'Hoy estoy flojo', 'Hay una máquina ocupada', 'Tengo poco tiempo'].map(t => `<button data-q="${t}">${t}</button>`).join('')}</div>`}
   <form class="ask" id="askf"><textarea id="askt" rows="2" maxlength="600" aria-label="Tu pregunta" placeholder="Cuéntale qué te pasa hoy"></textarea><button id="askb">${busyIA ? '…' : 'Enviar'}</button></form>${Voz ? `<button type="button" id="askv" class="hablar${voz ? ' on' : ''}" aria-pressed="${!!voz}">${voz ? 'Escuchando… toca para terminar' : '🎤 Hablar'}</button>` : ''}<p class="mut sm" style="margin-top:10px">Puede equivocarse y no es un médico. Si algo duele, para.${Voz ? ' Al hablar, tu navegador puede enviar el audio a Google o Apple para pasarlo a texto.' : ''}</p>`}</div>`;
   if (!$('chat')) return; if (voz) $('askt').value = voz.texto; if ($('askv')) $('askv').onclick = escuchar; $('chat').innerHTML = chat.map((m, i) => `<div class="msg ${m.yo ? 'yo' : m.er ? 'er' : ''}">${esc(m.t)}</div>${(m.p || []).map((p, n) => `<div class="card"><b>${esc(p.txt)}</b><div class="btns">${p.st === 'si' ? `<span class="mut">Aplicado.</span>${p.undo ? `<button data-un="${i}.${n}">Deshacer</button>` : ''}` : p.st === 'no' ? '<span class="mut">Descartado.</span>' : `<button class="yes" data-ap="${i}.${n}">Aplicar</button><button data-no="${i}.${n}">No</button>`}</div></div>`).join('')}`).join('') + (busyIA ? '<div class="msg mut">Pensando…</div>' : '');
