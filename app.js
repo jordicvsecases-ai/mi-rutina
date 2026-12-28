@@ -374,7 +374,7 @@ const typing = () => document.activeElement?.matches('input,textarea,select');
 const iaItem = () => { const c = IA.get(); return { id: 'p:ia', at: c.at, json: JSON.stringify({ prov: c.prov, key: c.key }) }; };
 function iaLlega(items) { // la clave va aparte de S para que nunca acabe en la copia de seguridad
   const x = items.find(x => x.id === 'p:ia'); if (!x || !(x.at > IA.get().at)) return; let v; try { v = JSON.parse(x.json); } catch { return; }
-  if (typeof v?.key !== 'string' || !IA.set(v.prov === 'deepseek' ? 'deepseek' : 'gemini', v.key, x.at)) return;
+  if (typeof v?.key !== 'string' || !IA.set(IA.provOk(v.prov), v.key, x.at)) return;
   if (!typing()) { if (location.hash === '#ajustes') drawIA(); else if (location.hash === '#asistente') asistente(); }
 }
 const nubeItems = () => [iaItem(), ...Object.keys(PARTS).map(p => ({ id: 'p:' + p, at: S.ats[p] || 0, json: JSON.stringify(pick1(S, p)) })), ...S.log.map(l => ({ id: 'e:' + l.id, at: l.m || 1, json: JSON.stringify(l) })), ...S.gone.map(id => ({ id: 'e:' + id, at: S.gt[id] || 1, json: 'null' }))].filter(x => x.at > 0);
@@ -425,7 +425,7 @@ function drawRem() {
 }
 
 // ---------- Asistente ----------
-const PROV = { gemini: 'Gemini', deepseek: 'DeepSeek' };
+const PROV = { openrouter: 'OpenRouter (gratis)', gemini: 'Gemini', deepseek: 'DeepSeek' };
 function drawIA() {
   if (framed) { $('iaset').innerHTML = '<h2>Asistente con IA</h2><p class="mut">Solo funciona en la app instalada desde GitHub: dentro de Claude no se puede conectar con otras IA.</p>'; return; }
   const c = IA.get(); $('iaset').innerHTML = `<h2>Asistente con IA</h2><p class="note" id="iast" role="status">${c.key ? `Clave de ${PROV[c.prov]} guardada en este dispositivo.` : 'Sin clave. La app funciona igual sin ella.'}</p>
