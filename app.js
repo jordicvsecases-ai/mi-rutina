@@ -371,18 +371,24 @@ function unir(A, B) { // al conectar un dispositivo o recuperar una copia: no se
 
 // ---------- Perfil sincronizado ----------
 const typing = () => document.activeElement?.matches('input,textarea,select');
-const nubeItems = () => [...Object.keys(PARTS).map(p => ({ id: 'p:' + p, at: S.ats[p] || 0, json: JSON.stringify(pick1(S, p)) })), ...S.log.map(l => ({ id: 'e:' + l.id, at: l.m || 1, json: JSON.stringify(l) })), ...S.gone.map(id => ({ id: 'e:' + id, at: S.gt[id] || 1, json: 'null' }))].filter(x => x.at > 0);
+const iaItem = () => { const c = IA.get(); return { id: 'p:ia', at: c.at, json: JSON.stringify({ prov: c.prov, key: c.key }) }; };
+function iaLlega(items) { // la clave va aparte de S para que nunca acabe en la copia de seguridad
+  const x = items.find(x => x.id === 'p:ia'); if (!x || !(x.at > IA.get().at)) return; let v; try { v = JSON.parse(x.json); } catch { return; }
+  if (typeof v?.key !== 'string' || !IA.set(v.prov === 'deepseek' ? 'deepseek' : 'gemini', v.key, x.at)) return;
+  if (!typing()) { if (location.hash === '#ajustes') drawIA(); else if (location.hash === '#asistente') asistente(); }
+}
+const nubeItems = () => [iaItem(), ...Object.keys(PARTS).map(p => ({ id: 'p:' + p, at: S.ats[p] || 0, json: JSON.stringify(pick1(S, p)) })), ...S.log.map(l => ({ id: 'e:' + l.id, at: l.m || 1, json: JSON.stringify(l) })), ...S.gone.map(id => ({ id: 'e:' + id, at: S.gt[id] || 1, json: 'null' }))].filter(x => x.at > 0);
 function nubeRead(items) { // lo que hay en el servidor, como si fuera otra copia de la app
   const o = { v: 3, ats: {}, log: [], gone: [], gt: {} }; for (const x of items) { let v; try { v = JSON.parse(x.json); } catch { continue; } const [k, id] = [x.id[0], x.id.slice(2)];
     if (k === 'p' && PARTS[id] && v) { for (const f of PARTS[id]) o[f] = v[f]; o.ats[id] = x.at; } else if (k === 'e' && v) o.log.push({ ...v, m: x.at }); else if (k === 'e') { o.gone.push(+id); o.gt[id] = x.at; } } return clean(o); }
 function nubeApply(items) { // cambios sueltos que llegan de otro dispositivo: gana lo más reciente
-  const B = nubeRead(items); let ch = false;
+  iaLlega(items); const B = nubeRead(items); let ch = false;
   for (const x of items) if (x.id[0] === 'p' && PARTS[x.id.slice(2)] && x.at > (S.ats[x.id.slice(2)] || 0)) { const p = x.id.slice(2); for (const k of PARTS[p]) S[k] = B[k]; S.ats[p] = x.at; ch = true; }
   for (const l of B.log) { const a = S.log.find(y => y.id === l.id), g = S.gone.includes(l.id); if (a ? l.m > (a.m || 1) : !g || l.m > (S.gt[l.id] || 1)) { S.log = S.log.filter(y => y.id !== l.id).concat(l); S.gone = S.gone.filter(y => y !== l.id); delete S.gt[l.id]; ch = true; } }
   for (const id of B.gone) { const a = S.log.find(y => y.id === id); if (a && (a.m || 1) > B.gt[id]) continue; if (a) { S.log = S.log.filter(y => y !== a); ch = true; } if (!S.gone.includes(id)) { S.gone.push(id); S.gt[id] = B.gt[id]; } }
   if (ch) { save(false); if (!typing()) { const y = scrollY; route(); scrollTo(0, y); } }
 }
-Nube.init({ items: nubeItems, apply: nubeApply, first: items => { S = unir(S, nubeRead(items)); save(false); if (!typing()) route(); }, changed: () => { if ($('nubest')) $('nubest').textContent = Nube.status(); } });
+Nube.init({ items: nubeItems, apply: nubeApply, first: items => { iaLlega(items); S = unir(S, nubeRead(items)); save(false); if (!typing()) route(); }, changed: () => { if ($('nubest')) $('nubest').textContent = Nube.status(); } });
 function drawNube(msg) {
   if (framed) { $('nube').innerHTML = '<h2>Perfil sincronizado</h2><p class="mut">Dentro de Claude tus datos ya van con tu cuenta. El perfil es para la app instalada desde GitHub.</p>'; return; }
   const c = Nube.code(); $('nube').innerHTML = `<h2>Perfil sincronizado</h2><p id="nubest" class="note" role="status">${esc(msg || Nube.status())}</p>` + (c ? `
@@ -425,9 +431,9 @@ function drawIA() {
   const c = IA.get(); $('iaset').innerHTML = `<h2>Asistente con IA</h2><p class="note" id="iast" role="status">${c.key ? `Clave de ${PROV[c.prov]} guardada en este dispositivo.` : 'Sin clave. La app funciona igual sin ella.'}</p>
   <label class="fld">IA que usas<select id="iap">${Object.entries(PROV).map(([k, n]) => `<option value="${k}" ${k === c.prov ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
   <label class="fld">Clave<input id="iak" type="password" autocomplete="off" placeholder="${c.key ? 'Pega otra para cambiarla' : 'Pégala aquí'}"></label><div class="btns"><button id="ias" class="yes">Guardar clave</button>${c.key ? '<button id="iax" class="bad">Borrar clave</button>' : ''}</div>
-  <p class="mut sm" style="margin-top:12px">Se queda solo en este dispositivo: no va en la copia ni en el perfil. La IA recibe tu rutina, tus últimos entrenos y lo que escribas, no tu nombre ni tu peso corporal.</p>`;
-  $('ias').onclick = () => { const k = $('iak').value.trim(); if (k.length < 15 || /\s/.test(k)) { $('iast').textContent = 'Eso no parece una clave. Cópiala entera, sin espacios.'; return; } const ok = IA.set($('iap').value, k); drawIA(); toast(ok ? 'Clave guardada.' : 'Este navegador no deja guardar la clave.'); };
-  if ($('iax')) $('iax').onclick = () => { IA.set('', ''); drawIA(); toast('Clave borrada de este dispositivo.'); };
+  <p class="mut sm" style="margin-top:12px">Con el perfil conectado se guarda también en tu servidor y llega a tus otros dispositivos; no va en la copia de seguridad. La IA recibe tu rutina, tus últimos entrenos y lo que escribas, no tu nombre ni tu peso corporal.</p>`;
+  $('ias').onclick = () => { const k = $('iak').value.trim(); if (k.length < 15 || /\s/.test(k)) { $('iast').textContent = 'Eso no parece una clave. Cópiala entera, sin espacios.'; return; } const ok = IA.set($('iap').value, k); Nube.later(); drawIA(); toast(ok ? 'Clave guardada.' : 'Este navegador no deja guardar la clave.'); };
+  if ($('iax')) $('iax').onclick = () => { IA.set(IA.get().prov, ''); Nube.later(); drawIA(); toast(Nube.code() ? 'Clave borrada en tus dispositivos.' : 'Clave borrada de este dispositivo.'); };
 }
 let chat = [], busyIA = false;
 function iaContext() { // lo que ve la IA. Nunca el nombre, la altura ni el peso corporal

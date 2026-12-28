@@ -1,8 +1,9 @@
-// Conexión con la IA. La clave se guarda aparte, solo en este dispositivo: no entra en la copia ni en el perfil sincronizado.
+// Conexión con la IA. La clave se guarda aparte: no entra en la copia de seguridad. Con el perfil conectado viaja por tu servidor a tus otros dispositivos.
 const IA = (() => {
   const K = 'rutina.v1.ia', MODELS = { gemini: ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-flash-latest'], deepseek: ['deepseek-flash'] };
-  const get = () => { try { const o = JSON.parse(localStorage.getItem(K)); return o && typeof o.key === 'string' ? { prov: o.prov === 'deepseek' ? 'deepseek' : 'gemini', key: o.key } : { prov: 'gemini', key: '' }; } catch { return { prov: 'gemini', key: '' }; } };
-  const set = (prov, key) => { try { key ? localStorage.setItem(K, JSON.stringify({ prov, key })) : localStorage.removeItem(K); return true; } catch { return false; } };
+  // «at» dice cuándo se cambió la clave: con el perfil conectado gana la más reciente, y borrarla también viaja
+  const get = () => { try { const o = JSON.parse(localStorage.getItem(K)); if (o && typeof o.key === 'string') return { prov: o.prov === 'deepseek' ? 'deepseek' : 'gemini', key: o.key, at: +o.at || (o.key ? 1 : 0) }; } catch {} return { prov: 'gemini', key: '', at: 0 }; };
+  const set = (prov, key, at) => { at ||= Math.max(Date.now(), get().at + 1); try { localStorage.setItem(K, JSON.stringify({ prov, key, at })); return true; } catch { return false; } };
   const err = (m, retry) => Object.assign(Error(m), { retry, mine: true });
   async function call(prov, key, model, system, msgs) {
     const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 45000); let r;
