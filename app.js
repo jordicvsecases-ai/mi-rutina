@@ -19,7 +19,7 @@ function clean(o) { // solo deja pasar datos con la forma esperada (sirve tambi�
   if (!o || typeof o !== 'object') return S;
   const one = l => { if (!l || !DAYS.some(d => d.id === l.day) || !/^\d{4}-\d\d-\d\d$/.test(l.date)) return null;
     const r = { id: +l.id || Date.now() + Math.random(), day: l.day, date: l.date, start: +l.start || 0, min: +l.min || 0, ex: {}, warm: {}, more: {}, sub: {}, omit: [], menos: {} };
-    if (+l.m) r.m = +l.m; if (l.flo) r.flo = true; if (l.des) r.des = true;
+    if (+l.m) r.m = +l.m; if (l.flo) r.flo = true; if (l.corto) r.corto = true; if (l.des) r.des = true;
     for (const k in l.sub || {}) if (EX[k] && EX[l.sub[k]]) r.sub[k] = l.sub[k];
     if (Array.isArray(l.omit)) r.omit = l.omit.filter(k => EX[k]); for (const k in l.menos || {}) if (EX[k] && l.menos[k]) r.menos[k] = true;
     for (const k in l.more || {}) if (EX[k] && l.more[k]) r.more[k] = true;
@@ -113,8 +113,20 @@ const lvUp = id => { const n = subida(id, sorted(), EX[id].sets); return n && !(
 const lvCard = id => { const n = lvUp(id); return n ? `<div class="card"><b>¿Pasas a ${EX[n].n.toLowerCase()}?</b><p>Llevas dos días al máximo en ${EX[id].n.toLowerCase()}. Es el siguiente paso; tu historial se conserva.</p><div class="btns"><button class="yes" data-lv="${id}">Sí, cambiar</button><button data-lvno="${id}">Ahora no</button></div></div>` : ''; };
 const wireLv = () => { view.querySelectorAll('[data-lv]').forEach(b => b.onclick = () => { const id = b.dataset.lv, n = lvUp(id); if (!n) return; const inEx = location.hash === '#ex-' + id; doing(`Cambiado a ${EX[n].n.toLowerCase()}.`, () => setLv(id, n)); if (inEx) location.hash = 'ex-' + n; });
   view.querySelectorAll('[data-lvno]').forEach(b => b.onclick = () => { S.lvno[b.dataset.lvno] = iso(); save(); route(); }); };
+// Menos de la mitad de un día del tronco (martes, miércoles o jueves): puede no contar como hecho
+const pocas = () => { const L = ids(S.cur); return 'mxj'.includes(S.cur.day) && L.reduce((a, id) => a + count(S.cur, id), 0) * 2 < L.reduce((a, id) => a + plan(id).length, 0); };
+function acabado(cur, min) {
+  const l = { ...cur, warm: {}, more: {}, sub: cur.sub, omit: [], menos: {}, min, ex: {} };
+  for (const id in cur.ex) { const k = cur.ex[id].filter(s => s.ok); if (k.length) { l.ex[id] = k; if (cur.more[id]) l.more[id] = true; } }
+  l.m = Math.max(Date.now(), (cur.m || 0) + 1); return l;
+}
+function cerrarViejo() { // un entreno de otro día que no se terminó se guarda solo
+  const c = S.cur; if (!c || editing() || c.date >= iso() || c.start && Date.now() - c.start < 5 * 36e5) return;
+  if (anyOk(c)) { const l = acabado(c, c.min || 0); if (pocas()) l.corto = true; S.log = S.log.filter(x => x.id !== l.id).concat(l); setTimeout(() => toast('He guardado el entreno que dejaste sin terminar.'), 0); }
+  S.cur = null; stopT(); save();
+}
 function hoy() {
-  if (S.cur && !editing() && S.cur.date < iso() && !anyOk(S.cur)) { S.cur = null; save(); } // entreno de otro día sin nada hecho: no estorba
+  cerrarViejo();
   const [n, off, rec, did] = nextDay(), d = hoyDia(), cur = S.cur, L = cur ? ids(cur) : exs(d.id), tired = !cur && descarga(S.log, iso(), S.des, S.desno);
   const total = L.reduce((a, id) => a + plan(id).length, 0), done = cur ? L.reduce((a, id) => a + count(cur, id), 0) : 0, m = cur?.start ? Math.floor((Date.now() - cur.start) / 6e4) : 0;
   const when = cur ? `${done} de ${total} series${cur.date === iso() && m < 300 ? ` · ${m} min` : ` · ${fmtD(cur.date)}`}` : d === n ? (off ? `${did ? 'Hoy ya has entrenado.' : 'Hoy descansas.'}${off === 1 ? ' Mañana toca esto.' : ''}` : 'Te toca hoy') : 'Otro día de la rutina';
@@ -123,7 +135,7 @@ function hoy() {
   ${cur ? '' : `<div class="days">${DAYS.map(x => `<button data-pick="${x.id}" data-d="${x.id}" aria-label="${x.name}" aria-pressed="${x === d}">${x.name.slice(0, 3)}</button>`).join('')}</div>`}
   <div class="pad"><a class="go" href="#ex-${first}">${cur ? (done >= total ? 'Repasar ejercicios' : 'Seguir entrenando') : 'Empezar entreno'}</a>
   ${cur && m >= 90 && m < 300 && done < total ? '<p class="note">Llevas más de 90 min: quita una serie del último ejercicio.</p>' : ''}
-  ${!cur && d === n && rec ? `<div class="card"><b>${d.id === 'j' ? 'La pierna pasa al viernes' : `Recuperas el ${d.name.toLowerCase()}`}</b><p>${d.id === 'j' ? 'El jueves quedó para recuperar otro día o no se entrenó.' : 'Se quedó sin hacer. Hoy va este y la pierna pasa al viernes.'}</p><div class="btns"><button id="norec">No recuperar esta semana</button></div></div>` : ''}
+  ${!cur && d === n && rec ? `<div class="card"><b>${d.id === 'j' ? 'Hoy toca la pierna' : `Hoy va el ${d.name.toLowerCase()}`}</b><p>${'La semana se ha reorganizado por lo que quedó sin hacer. La que viene vuelve la rutina normal.'}</p><div class="btns"><button id="norec">No recuperar esta semana</button></div></div>` : ''}
   ${tired ? `<div class="card"><b>Te vendría bien una semana de descarga</b><p>${tired} Serían 7 días con el mismo peso y la mitad de series, para recuperarte. No cuenta para tus próximos pesos.</p><div class="btns"><button class="yes" id="desgo">Empezar hoy</button><button id="desno">Ahora no</button></div></div>` : ''}
   ${desOn(iso()) ? `<div class="card"><b>Semana de descarga, día ${daysTo(S.des, iso()) + 1} de 7</b><p>Mismo peso y la mitad de series.</p><div class="btns"><button id="desend">Terminarla ya</button></div></div>` : ''}
   ${L.map(lvCard).join('')}
@@ -140,10 +152,10 @@ function hoy() {
   if ($('flo')) $('flo').onclick = () => { const y = scrollY, on = !S.cur?.flo; doing(on ? 'Día flojo: una serie menos en cada ejercicio.' : 'Vuelves al plan normal.', () => setFlo(on)); scrollTo(0, y); };
   $('cre').onclick = () => { const t = iso(), y = scrollY; S.cre = S.cre.includes(t) ? S.cre.filter(x => x !== t) : [...S.cre, t]; save(); hoy(); scrollTo(0, y); };
   if (cur) {
-    $('finish').onclick = () => { const l = { ...cur, warm: {}, more: {}, min: cur.min || (cur.date === iso() ? Math.min(300, m) : 0), ex: {} };
-      for (const id in cur.ex) { const k = cur.ex[id].filter(s => s.ok); if (k.length) { l.ex[id] = k; if (cur.more[id]) l.more[id] = true; } }
+    $('finish').onclick = () => { const l = acabado(cur, cur.min || (cur.date === iso() ? Math.min(300, m) : 0));
       if (!Object.keys(l.ex).length) return toast('Aún no has marcado ninguna serie.');
-      delete l.omit; delete l.menos; Object.assign(l, { omit: [], menos: {} }); l.m = Math.max(Date.now(), (cur.m || 0) + 1); S.log = S.log.filter(x => x.id !== l.id).concat(l); pick = null; S.cur = null; endId = l.id; stopT(); save(); location.hash = 'resumen'; const n = prs(l).length; n ? party(n === 1 ? 'Entreno guardado, con un récord.' : `Entreno guardado, con ${n} récords.`) : toast('Entreno guardado.'); };
+      if (!editing()) { delete l.corto; if (pocas() && confirm('Has hecho menos de la mitad.\\n\\nAceptar: lo recuperas otro día.\\nCancelar: cuenta como hecho.')) l.corto = true; }
+      S.log = S.log.filter(x => x.id !== l.id).concat(l); pick = null; S.cur = null; endId = l.id; stopT(); save(); location.hash = 'resumen'; const n = prs(l).length; n ? party(n === 1 ? 'Entreno guardado, con un récord.' : `Entreno guardado, con ${n} récords.`) : toast('Entreno guardado.'); };
     $('drop').onclick = () => { const old = S.cur; S.cur = null; stopT(); save(); hoy(); toast('Entreno descartado.', 'Deshacer', () => { S.cur = old; save(); route(); }); };
   }
   stills();
@@ -457,7 +469,7 @@ PROPUESTAS
 - no_recuperar: esta semana no recuperar el día perdido.
 HOY: ${new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })}. Entreno que se está mirando: ${d.name}, ${d.focus}.${S.cur ? ` Abierto${S.cur.flo ? ', marcado como día flojo' : ''}.` : ' Sin empezar.'}${desOn(iso()) ? ' Está en semana de descarga.' : ''}${has(visto) ? ` Ha abierto el asistente desde ${all(visto)}: si no nombra otro ejercicio, se refiere a ese.` : ''}
 RECUPERACIÓN (la hace la app sola, sin propuestas)
-- Si falta martes o miércoles, lo recupera el jueves y pierna pasa al viernes. Solo un día por semana; los demás no se recuperan.
+- Martes (pecho), miércoles (espalda) y jueves (pierna) son lo principal. Lo que falte se reorganiza entre jueves y domingo sin ir 5 días seguidos. La semana siguiente, rutina normal.\n- Un entreno ya hecho esa semana no se vuelve a pedir.
 - Si dice que falta o pregunta qué pasará, contesta con los días concretos de abajo. No tiene que tocar nada: basta con no guardar entreno ese día.
 ${semana()}
 EJERCICIOS (id = nombre | plan | hoy | hechas | descanso)
@@ -471,7 +483,7 @@ ${sorted().slice(0, 6).map(l => `${l.date} ${DAYS.find(x => x.id === l.day).name
 }
 // Lo que queda de esta semana, según se entrene hoy o no (para que la IA lo pueda explicar)
 function semana() {
-  const t = iso(), q = (D, h) => { const p = diaPlan(D, h, S.log, S.skip), d = DAYS.find(x => x.id === p.id); return d ? `${d.focus}${p.rec ? ' (recuperado)' : ''}` : 'descanso'; };
+  const t = iso(), q = (D, h) => { const p = diaPlan(D, h, S.log, S.skip), d = DAYS.find(x => x.id === p.id); return d ? `${d.focus}${p.rec ? ' (reorganizado)' : ''}` : 'descanso'; };
   const resto = h => { const r = []; for (let i = 1; i < 7 && plus(i) < monday(-1); i++) { r.push(`${fmtD(plus(i))}: ${q(plus(i), h)}`); } return r.join(' | ') || 'no quedan días'; };
   if (S.log.some(l => l.date === t)) return `Hoy ya ha entrenado. Resto de la semana: ${resto(t)}`;
   return `Hoy toca: ${q(t, t)}. Si hoy NO entrena, el resto de la semana queda: ${resto(plus(1))}${S.log.length ? '' : ' (sin ningún entreno guardado todavía no hay recuperación)'}`;

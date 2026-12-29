@@ -7,13 +7,24 @@ const CHAIN = { j7: 'j72', j72: 'j73', d8: 'd82', j6: 'j62', s8: 's82' };
 // DIA-PLAN (este trozo se copia también en el servidor, para que los avisos sigan la misma regla)
 function diaPlan(D, hoy, logs, skip) { // qué entreno toca el día D. Devuelve { id, rec } o { id: null } si se descansa
   const sum = (s, n) => { const [y, m, d] = s.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); };
-  const wd = new Date(D + 'T00:00:00Z').getUTCDay(), mon = sum(D, -((wd + 6) % 7)), thu = sum(mon, 3), def = { 2: 'm', 3: 'x', 4: 'j', 6: 's', 0: 'd' }[wd] || null;
-  if ((wd !== 4 && wd !== 5) || skip === mon || !logs.length) return { id: def };
-  const did = (id, before) => logs.some(l => l.day === id && l.date >= mon && l.date < before), lim = hoy < thu ? hoy : thu;
-  const miss = [['m', 1], ['x', 2]].filter(([id, n]) => sum(mon, n) < lim && !did(id, thu)).map(x => x[0])[0]; // solo se recupera uno por semana
-  if (wd === 4) return miss ? { id: miss, rec: true } : { id: 'j' };
-  if (did('j', D)) return { id: null };
-  return miss || thu < hoy ? { id: 'j', rec: true } : { id: null };
+  const wdOf = s => new Date(s + 'T00:00:00Z').getUTCDay(), mon = sum(D, -((wdOf(D) + 6) % 7)), DEF = { 2: 'm', 3: 'x', 4: 'j', 6: 's', 0: 'd' };
+  // Martes, miércoles y jueves son el tronco. Se repasa la semana día a día; la siguiente empieza de cero.
+  const hechos = new Set(), libre = skip === mon || !logs.length; let perdidos = 0, piernaSabado = false;
+  for (let dia = mon; ; dia = sum(dia, 1)) {
+    const wd = wdOf(dia), def = DEF[wd] || null, falta = id => !hechos.has(id), pend = ['m', 'x', 'j'].filter(falta), alto = pend.includes('m') || pend.includes('x');
+    let id = def && falta(def) ? def : null; // lo ya hecho no se vuelve a pedir
+    if (wd === 4) perdidos = ['m', 'x'].filter(falta).length;
+    if (!libre) {
+      if (wd === 4) id = perdidos === 1 ? pend[0] : falta('j') ? 'j' : pend[0] || null; // si faltan los dos, el sábado ya los cubre
+      else if (wd === 5) id = perdidos === 2 && !falta('j') ? null : pend[0] || null;
+      else if (wd === 6) id = perdidos === 2 && !falta('j') ? id : pend.length === 3 ? 'j' : pend[0] || (perdidos ? null : id);
+      else if (wd === 0) id = alto && falta('s') ? 's' : pend.includes('j') ? 'j' : !perdidos && piernaSabado && falta('s') ? 's' : id;
+    }
+    if (dia === D) return id && id !== def ? { id, rec: true } : { id };
+    const reales = logs.filter(l => l.date === dia && !l.corto).map(l => l.day), van = dia < hoy ? reales : [...reales, ...(id ? [id] : [])]; // lo que viene se da por hecho
+    if (wd === 6 && van.includes('j')) piernaSabado = true;
+    for (const x of van) hechos.add(x);
+  }
 }
 // FIN-DIA-PLAN
 const soft = l => !!(l.flo || l.des); // días que no cuentan para calcular los próximos pesos
