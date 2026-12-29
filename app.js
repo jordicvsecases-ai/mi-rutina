@@ -456,6 +456,10 @@ PROPUESTAS
 - descarga: 7 días con la mitad de series. Solo si lleva unas 2 semanas muy cansado o bajando.
 - no_recuperar: esta semana no recuperar el día perdido.
 HOY: ${new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })}. Entreno que se está mirando: ${d.name}, ${d.focus}.${S.cur ? ` Abierto${S.cur.flo ? ', marcado como día flojo' : ''}.` : ' Sin empezar.'}${desOn(iso()) ? ' Está en semana de descarga.' : ''}${has(visto) ? ` Ha abierto el asistente desde ${all(visto)}: si no nombra otro ejercicio, se refiere a ese.` : ''}
+RECUPERACIÓN (la hace la app sola, sin propuestas)
+- Si falta martes o miércoles, lo recupera el jueves y pierna pasa al viernes. Solo un día por semana; los demás no se recuperan.
+- Si dice que falta o pregunta qué pasará, contesta con los días concretos de abajo. No tiene que tocar nada: basta con no guardar entreno ese día.
+${semana()}
 EJERCICIOS (id = nombre | plan | hoy | hechas | descanso)
 ${L.map(id => `${all(id)} | ${scheme(id)} | ${rows(id).every(s => EX[id].t == null || s.w != null) ? brief(id, rows(id)) : 'primera vez, elige él'} | ${count(S.cur, id)} de ${plan(id).length} | ${EX[id].r} s${advise(id) ? ` | motivo: ${advise(id).t}. ${advise(id).why}` : ''}`).join('\n')}
 ALTERNATIVAS
@@ -464,6 +468,13 @@ SIGUIENTE NIVEL
 ${L.filter(id => CHAIN[id]).map(id => `${id} -> ${EX[CHAIN[id]].n}`).join('\n') || 'ninguno'}
 ÚLTIMOS ENTRENOS
 ${sorted().slice(0, 6).map(l => `${l.date} ${DAYS.find(x => x.id === l.day).name}${l.flo ? ' (flojo)' : l.des ? ' (descarga)' : ''}${l.min ? `, ${l.min} min` : ''}: ${idsOf(l).map(id => `${EX[id].n} ${brief(id, l.ex[id])}`).join('; ')}`).join('\n') || 'ninguno'}`;
+}
+// Lo que queda de esta semana, según se entrene hoy o no (para que la IA lo pueda explicar)
+function semana() {
+  const t = iso(), q = (D, h) => { const p = diaPlan(D, h, S.log, S.skip), d = DAYS.find(x => x.id === p.id); return d ? `${d.focus}${p.rec ? ' (recuperado)' : ''}` : 'descanso'; };
+  const resto = h => { const r = []; for (let i = 1; i < 7 && plus(i) < monday(-1); i++) { r.push(`${fmtD(plus(i))}: ${q(plus(i), h)}`); } return r.join(' | ') || 'no quedan días'; };
+  if (S.log.some(l => l.date === t)) return `Hoy ya ha entrenado. Resto de la semana: ${resto(t)}`;
+  return `Hoy toca: ${q(t, t)}. Si hoy NO entrena, el resto de la semana queda: ${resto(plus(1))}${S.log.length ? '' : ' (sin ningún entreno guardado todavía no hay recuperación)'}`;
 }
 const DO = { // qué puede proponer la IA: [¿es válido?, texto, qué hace]. Lo que no esté aquí se ignora
   cambiar: [p => has(p.ejercicio) && altsOf(p.ejercicio).includes(p.por), p => `Cambiar ${EX[p.ejercicio].n} por ${EX[p.por].n}, solo hoy`, p => setSub(p.ejercicio, p.por)],
