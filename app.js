@@ -114,7 +114,8 @@ const lvCard = id => { const n = lvUp(id); return n ? `<div class="card"><b>¿Pa
 const wireLv = () => { view.querySelectorAll('[data-lv]').forEach(b => b.onclick = () => { const id = b.dataset.lv, n = lvUp(id); if (!n) return; const inEx = location.hash === '#ex-' + id; doing(`Cambiado a ${EX[n].n.toLowerCase()}.`, () => setLv(id, n)); if (inEx) location.hash = 'ex-' + n; });
   view.querySelectorAll('[data-lvno]').forEach(b => b.onclick = () => { S.lvno[b.dataset.lvno] = iso(); save(); route(); }); };
 // Menos de la mitad de un día del tronco (martes, miércoles o jueves): puede no contar como hecho
-const pocas = () => { const L = ids(S.cur); return 'mxj'.includes(S.cur.day) && L.reduce((a, id) => a + count(S.cur, id), 0) * 2 < L.reduce((a, id) => a + plan(id).length, 0); };
+const recupera = c => c.day === 's' && S.skip !== monday() && ['m', 'x'].some(w => !S.log.some(l => l.day === w && !l.corto && l.date < c.date && Date.parse(c.date) - Date.parse(l.date) <= ((new Date(c.date + 'T00:00:00Z').getUTCDay() + 6) % 7) * 864e5));
+const pocas = () => { const L = ids(S.cur); return ('mxj'.includes(S.cur.day) || recupera(S.cur)) && L.reduce((a, id) => a + count(S.cur, id), 0) * 2 < L.reduce((a, id) => a + plan(id).length, 0); };
 function acabado(cur, min) {
   const l = { ...cur, warm: {}, more: {}, sub: cur.sub, omit: [], menos: {}, min, ex: {} };
   for (const id in cur.ex) { const k = cur.ex[id].filter(s => s.ok); if (k.length) { l.ex[id] = k; if (cur.more[id]) l.more[id] = true; } }
@@ -125,17 +126,49 @@ function cerrarViejo() { // un entreno de otro día que no se terminó se guarda
   if (anyOk(c)) { const l = acabado(c, c.min || 0); if (pocas()) l.corto = true; S.log = S.log.filter(x => x.id !== l.id).concat(l); setTimeout(() => toast('He guardado el entreno que dejaste sin terminar.'), 0); }
   S.cur = null; stopT(); save();
 }
+const DEF_WD = { 2: 'm', 3: 'x', 4: 'j', 6: 's', 0: 'd' }, CORTO = { m: 'Pecho', x: 'Espalda', j: 'Pierna', s: 'Torso', d: 'Hombro' };
+const WD = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+const wdDe = s => new Date(s + 'T00:00:00Z').getUTCDay();
+let sel = null; // día real tocado en una semana reorganizada
+let diaVisto = iso();
+function alVolver() { if (document.hidden || iso() === diaVisto) return; diaVisto = iso(); pick = null; sel = null; if (['', '#', '#hoy'].includes(location.hash)) route(); }
+document.addEventListener('visibilitychange', alVolver); addEventListener('pageshow', alVolver); addEventListener('focus', alVolver); setInterval(alVolver, 30000);
+function semanaVista() { // null = semana normal
+  const t = iso(), mon = monday(), L = [];
+  if (!S.log.length || S.skip === mon) return null;
+  let cambia = false;
+  for (let i = 0, date = mon; i < 7; i++, date = new Date(Date.parse(date) + 864e5).toISOString().slice(0, 10)) {
+    const wd = wdDe(date), def = DEF_WD[wd] || null, hecho = S.log.find(l => l.date === date && !l.corto);
+    const plan = diaPlan(date, date < t ? date : t, S.log, S.skip).id;
+    const id = hecho ? hecho.day : date < t ? null : plan, falta = !hecho && date < t && !!plan;
+    if (falta || id !== def && (hecho || date >= t)) cambia = true;
+    if (wd !== 1 || id) L.push({ date, wd, def, id, falta, movido: !!id && id !== def });
+  }
+  return cambia ? L : null;
+}
 function hoy() {
   cerrarViejo();
   const [n, off, rec, did] = nextDay(), d = hoyDia(), cur = S.cur, L = cur ? ids(cur) : exs(d.id), tired = !cur && descarga(S.log, iso(), S.des, S.desno);
   const total = L.reduce((a, id) => a + plan(id).length, 0), done = cur ? L.reduce((a, id) => a + count(cur, id), 0) : 0, m = cur?.start ? Math.floor((Date.now() - cur.start) / 6e4) : 0;
   const when = cur ? `${done} de ${total} series${cur.date === iso() && m < 300 ? ` · ${m} min` : ` · ${fmtD(cur.date)}`}` : d === n ? (off ? `${did ? 'Hoy ya has entrenado.' : 'Hoy descansas.'}${off === 1 ? ' Mañana toca esto.' : ''}` : 'Te toca hoy') : 'Otro día de la rutina';
   const first = L.find(id => count(cur, id) < plan(id).length) || L[0];
-  view.innerHTML = `<div data-d="${d.id}"><header class="hero">${disc}<h1>${d.name}</h1><p>${d.focus}</p><p class="mut">${when}</p></header>
-  ${cur ? '' : `<div class="days">${DAYS.map(x => `<button data-pick="${x.id}" data-d="${x.id}" aria-label="${x.name}" aria-pressed="${x === d}">${x.name.slice(0, 3)}</button>`).join('')}</div>`}
+  const V = cur ? null : semanaVista(), selOk = V && sel && sel.pick === pick ? V.find(v => v.date === sel.date) : null;
+  const vis = V && (selOk || (pick ? V.find(v => v.id === d.id && v.date >= iso()) || V.find(v => v.id === d.id) : V.find(v => v.date === plus(off))));
+  const titulo = cur ? (cur.day !== DEF_WD[wdDe(cur.date)] ? WD[wdDe(cur.date)] : d.name) : vis ? WD[vis.wd] : d.name;
+  const botones = cur ? '' : V ? `<div class="days real">${V.map(v => `<button data-date="${v.date}"${v.id ? ` data-d="${v.id}"` : ''} class="${v.falta ? 'falta' : ''}${v.movido ? ' movido' : ''}" aria-label="${WD[v.wd]}: ${v.id ? DAYS.find(x => x.id === v.id).focus : v.falta ? 'falta' : 'descanso'}${v.movido ? ', movido' : ''}" aria-pressed="${v === vis}">${WD[v.wd].slice(0, 3)}<small>${v.id ? CORTO[v.id] : v.falta ? 'Falta' : 'Descanso'}</small></button>`).join('')}</div>`
+    : `<div class="days">${DAYS.map(x => `<button data-pick="${x.id}" data-d="${x.id}" aria-label="${x.name}" aria-pressed="${x === d}">${x.name.slice(0, 3)}</button>`).join('')}</div>`;
+  const tocar = () => view.querySelectorAll('[data-date]').forEach(b => b.onclick = () => { const v = V.find(x => x.date === b.dataset.date); if (v.id) pick = v.id; sel = { date: v.date, pick }; hoy(); });
+  if (vis && !vis.id) { // día sin entreno: descanso o perdido
+    view.innerHTML = `<div data-d="${vis.def || d.id}"><header class="hero">${disc}<h1>${WD[vis.wd]}</h1><p>${vis.falta ? 'Falta' : 'Descanso'}</p></header>${botones}
+    <div class="pad"><p class="note">${vis.falta ? 'Este día no se entrenó.' : 'Este día toca descansar.'} La semana se ha reorganizado; la que viene vuelve la rutina normal.</p>${vis.def ? `<div class="tools"><button id="igual">Ver ${DAYS.find(x => x.id === vis.def).focus.toLowerCase()}</button></div>` : ''}</div></div>`;
+    tocar(); if ($('igual')) $('igual').onclick = () => { pick = vis.def; sel = null; hoy(); };
+    return stills();
+  }
+  view.innerHTML = `<div data-d="${d.id}"><header class="hero">${disc}<h1>${titulo}</h1><p>${d.focus}</p><p class="mut">${when}</p></header>
+  ${botones}
   <div class="pad"><a class="go" href="#ex-${first}">${cur ? (done >= total ? 'Repasar ejercicios' : 'Seguir entrenando') : 'Empezar entreno'}</a>
   ${cur && m >= 90 && m < 300 && done < total ? '<p class="note">Llevas más de 90 min: quita una serie del último ejercicio.</p>' : ''}
-  ${!cur && d === n && rec ? `<div class="card"><b>${d.id === 'j' ? 'Hoy toca la pierna' : `Hoy va el ${d.name.toLowerCase()}`}</b><p>${'La semana se ha reorganizado por lo que quedó sin hacer. La que viene vuelve la rutina normal.'}</p><div class="btns"><button id="norec">No recuperar esta semana</button></div></div>` : ''}
+  ${!cur && d === n && rec ? `<div class="card"><b>${d.id === 'j' ? 'Hoy toca la pierna' : `Hoy va ${d.focus.toLowerCase()}`}</b><p>${'La semana se ha reorganizado por lo que quedó sin hacer. La que viene vuelve la rutina normal.'}</p><div class="btns"><button id="norec">No recuperar esta semana</button></div></div>` : ''}
   ${tired ? `<div class="card"><b>Te vendría bien una semana de descarga</b><p>${tired} Serían 7 días con el mismo peso y la mitad de series, para recuperarte. No cuenta para tus próximos pesos.</p><div class="btns"><button class="yes" id="desgo">Empezar hoy</button><button id="desno">Ahora no</button></div></div>` : ''}
   ${desOn(iso()) ? `<div class="card"><b>Semana de descarga, día ${daysTo(S.des, iso()) + 1} de 7</b><p>Mismo peso y la mitad de series.</p><div class="btns"><button id="desend">Terminarla ya</button></div></div>` : ''}
   ${L.map(lvCard).join('')}
@@ -145,6 +178,7 @@ function hoy() {
   ${d.id === 'j' && light('j1') ? '<p class="note">Pierna en adaptación hasta el 6 de enero: 2 series por ejercicio y peso ligero. Los abs, completos.</p>' : ''}</div>
   <div class="pad">${listOf(d.id, cur, 1)}${cur ? `<div class="two"><button class="go alt" id="drop">Descartar</button><button class="go" id="finish">Terminar entreno</button></div>` : ''}</div></div>`;
   view.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => { pick = b.dataset.pick; hoy(); });
+  tocar();
   wireLv(); if ($('norec')) $('norec').onclick = () => doing('Esta semana no se recupera.', () => S.skip = monday());
   if ($('desgo')) $('desgo').onclick = () => doing('Empieza la semana de descarga.', setDes); if ($('desno')) $('desno').onclick = () => { S.desno = iso(); save(); hoy(); };
   if ($('desend')) $('desend').onclick = () => doing('Descarga terminada.', () => { S.des = plus(-7); if (S.cur) { delete S.cur.des; trim(); } });

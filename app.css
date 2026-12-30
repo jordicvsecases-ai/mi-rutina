@@ -78,3 +78,8 @@ table{border-collapse:collapse;width:100%;font-size:15px}td{padding:6px 10px 6px
 .chat{display:grid;gap:10px;margin-top:14px}.msg{border-radius:14px;padding:10px 14px;max-width:88%;justify-self:start;background:var(--soft);white-space:pre-wrap;overflow-wrap:anywhere}.msg.yo{justify-self:end;background:var(--ink);color:var(--bg)}.msg.er{background:none;border:2px solid var(--red)}.chat .card{margin-top:0;width:100%}
 .ask{display:grid;grid-template-columns:1fr auto;gap:8px;margin-top:14px;align-items:end}.ask textarea{min-height:54px;resize:vertical}.ask button{min-height:54px;background:var(--ink);color:var(--bg)}.hablar{width:100%;min-height:54px;margin-top:8px;font-weight:600}.hablar.on{background:var(--ink);color:var(--bg)}.tools>#flo{flex-basis:100%}
 .code{user-select:all;overflow-wrap:anywhere;font:500 14px/1.4 ui-monospace,monospace;background:var(--soft);border-radius:10px;padding:10px 12px;margin-top:10px}
+
+.days.real{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;padding:12px 10px 0}
+.days.real button{position:relative;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.2;padding:8px 0;overflow:hidden}
+.days.real small{font-size:10.5px;letter-spacing:-.3px;font-weight:400}.days.real .falta{opacity:.45;border-style:dashed}
+.days.real .movido::after{content:'';position:absolute;top:3px;right:3px;width:7px;height:7px;border-radius:50%;background:#ffb020}

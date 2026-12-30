@@ -9,7 +9,7 @@ function diaPlan(D, hoy, logs, skip) { // qué entreno toca el día D. Devuelve 
   const sum = (s, n) => { const [y, m, d] = s.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); };
   const wdOf = s => new Date(s + 'T00:00:00Z').getUTCDay(), mon = sum(D, -((wdOf(D) + 6) % 7)), DEF = { 2: 'm', 3: 'x', 4: 'j', 6: 's', 0: 'd' };
   // Martes, miércoles y jueves son el tronco. Se repasa la semana día a día; la siguiente empieza de cero.
-  const hechos = new Set(), libre = skip === mon || !logs.length; let perdidos = 0, piernaSabado = false;
+  const hechos = new Set(), libre = skip === mon || !logs.length; let perdidos = 0, piernaSabado = false, viernes = false;
   for (let dia = mon; ; dia = sum(dia, 1)) {
     const wd = wdOf(dia), def = DEF[wd] || null, falta = id => !hechos.has(id), pend = ['m', 'x', 'j'].filter(falta), alto = pend.includes('m') || pend.includes('x');
     let id = def && falta(def) ? def : null; // lo ya hecho no se vuelve a pedir
@@ -17,12 +17,13 @@ function diaPlan(D, hoy, logs, skip) { // qué entreno toca el día D. Devuelve 
     if (!libre) {
       if (wd === 4) id = perdidos === 1 ? pend[0] : falta('j') ? 'j' : pend[0] || null; // si faltan los dos, el sábado ya los cubre
       else if (wd === 5) id = perdidos === 2 && !falta('j') ? null : pend[0] || null;
-      else if (wd === 6) id = perdidos === 2 && !falta('j') ? id : pend.length === 3 ? 'j' : pend[0] || (perdidos ? null : id);
+      else if (wd === 6) id = perdidos === 2 && !falta('j') ? id : pend.length === 3 ? 'j' : pend[0] || (perdidos && viernes ? null : id); // solo descansa si el viernes se recuperó
       else if (wd === 0) id = alto && falta('s') ? 's' : pend.includes('j') ? 'j' : !perdidos && piernaSabado && falta('s') ? 's' : id;
     }
     if (dia === D) return id && id !== def ? { id, rec: true } : { id };
     const reales = logs.filter(l => l.date === dia && !l.corto).map(l => l.day), van = dia < hoy ? reales : [...reales, ...(id ? [id] : [])]; // lo que viene se da por hecho
     if (wd === 6 && van.includes('j')) piernaSabado = true;
+    if (wd === 5 && van.length) viernes = true;
     for (const x of van) hechos.add(x);
   }
 }
