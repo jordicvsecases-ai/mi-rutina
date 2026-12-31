@@ -484,6 +484,7 @@ const Anim = (() => {
   }
   let last = 0, run = false;
   function loop(n) { const dt = Math.min(.05, (n - last) / 1000); last = n; live = live.filter(o => o.cv.isConnected); live.forEach(o => step(o, dt)); if (live.length) requestAnimationFrame(loop); else run = false; }
+  for (const [a, b] of [['d1', 'm5'], ['m2', 's2'], ['d9', 'x6'], ['s3', 'x3']]) for (const o of [S, GR, LV]) { if (o[b] !== undefined) o[a] = o[b]; else delete o[a]; }
   return {
     scenes: S, has: id => id in S, paint, hasGrip: id => id in GR,
     add(cv, id, cap) { const o = { cv, id, cap, t: quiet.matches ? 1.2 : 0, play: !quiet.matches, speed: 1 }; live.push(o); if (!run) { run = true; last = performance.now(); requestAnimationFrame(loop); } return o; }

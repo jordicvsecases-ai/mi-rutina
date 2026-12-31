@@ -1,6 +1,6 @@
 {
-  "name": "Mi rutina de gimnasio",
-  "short_name": "Mi rutina",
+  "name": "DeepGYM",
+  "short_name": "DeepGYM",
   "lang": "es",
   "start_url": "./",
   "scope": "./",

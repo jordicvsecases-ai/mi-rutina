@@ -15,9 +15,16 @@ function coach(id, prev, o) {
   let w = P[0].w; if (e.t !== 'PI') { const ok = P.filter(s => s.r >= R[0][0]); w = (ok.length ? ok : P).reduce((a, s) => ok.length ? (L(s.w) > L(a.w) ? s : a) : (L(s.w) < L(a.w) ? s : a)).w; }
   const W = R.map((_, i) => o.follow(w, i) ?? at(i).w), same = P.filter(s => s.w === w), roof = Math.max(...same.map(s => s.r)) + 1;
   const b = R.map((r, i) => { const s = at(i); return Math.abs(s.w - W[i]) < .01 ? (P[i] ? s.r : clamp(s.r, r[0], r[1])) : clamp(Math.round(est(s, W[i])), r[0], e.t === 'PI' ? r[1] : clamp(roof, r[0], r[1])); });
-  const move = n => Math.max(e.u === 'ayuda' ? 0 : e.min || o.step, +(w + up * n * o.step).toFixed(2)), goal = (v, hold) => R.map((r, i) => { const x = o.follow(v, i) ?? v; return { w: x, r: clamp(Math.floor(est({ w: W[i], r: b[i] }, x) + 1e-6), r[0], hold ? Math.min(r[1], Math.max(r[0], b[i])) : r[1]) }; });
+  const lad = o.ladder, move = n => lad ? Math.max(e.min || 0, lad[clamp(cerca(lad, w) + up * n, 0, lad.length - 1)]) : Math.max(e.u === 'ayuda' ? 0 : e.min || o.step, +(w + up * n * o.step).toFixed(2)), st = lad ? Math.abs(move(1) - w) || 1 : o.step, goal = (v, hold) => R.map((r, i) => { const x = o.follow(v, i) ?? v; return { w: x, r: clamp(Math.floor(est({ w: W[i], r: b[i] }, x) + 1e-6), r[0], hold ? Math.min(r[1], Math.max(r[0], b[i])) : r[1]) }; });
   const days = Math.round((new Date(o.today) - new Date(prev.date)) / 864e5), keep = n => n.map((r, i) => ({ w: W[i], r }));
-  if (days >= 21) { const v = move(-Math.max(1, Math.round(L(w) * .1 / o.step))); if (v !== w) return out(goal(v, true), `Hoy vuelves con ${lbl(v)}`, `Hace ${days} días que no lo haces: un poco menos para retomarlo sin pasarte.`, 'baja'); }
+  if (prev.otro && days < 21) { // viene del otro día, con otro rango de repeticiones
+    const s = same.reduce((a, x) => x.r > a.r ? x : a), lo = R[0][0], hi = R[0][1], goalR = s.r < lo ? lo : s.r > hi ? hi : null;
+    let v = w; if (goalR != null) { const x = L(w) * (1 + s.r / 30) / (1 + goalR / 30), peso = e.u === 'ayuda' ? o.bw - x : x; v = lad ? lad[cerca(lad, peso)] : +(Math.round(peso / o.step) * o.step).toFixed(2); if (est(s, v) < lo - .5) v = lad ? lad[clamp(cerca(lad, v) - up, 0, lad.length - 1)] : v - up * o.step; v = Math.max(e.min || 0, v); }
+    return out(R.map((r, i) => ({ w: o.follow(v, i) ?? v, r: clamp(Math.round(est(s, v)), r[0], r[1]) })), `Hoy, ${lbl(v)}`, 'Sigues desde el otro día que hiciste este ejercicio, ajustado a las repeticiones de hoy.', 'igual'); }
+  { const n = P.length, a = P[0], z = P[n - 1]; // solo subió la última serie: pasan al peso nuevo la 2.ª y siguientes
+    if (e.t !== 'PI' && !o.light && days < 21 && full && n > 1 && R.length > 1 && P.slice(0, -1).every(s => s.w === a.w && s.r >= R[0][0]) && L(z.w) > L(a.w) && z.r >= R[0][0])
+      return out(R.map((r, i) => i ? { w: z.w, r: clamp(z.r, r[0], r[1]) } : { w: a.w, r: clamp(a.r + 1, r[0], r[1]) }), `Hoy, ${lbl(z.w)} desde la 2.ª serie`, 'La última vez subiste solo en la última serie. Ahora subes una serie más, poco a poco.', 'sube'); }
+  if (days >= 21) { const v = move(-Math.max(1, Math.round(L(w) * .1 / st))); if (v !== w) return out(goal(v, true), `Hoy vuelves con ${lbl(v)}`, `Hace ${days} días que no lo haces: un poco menos para retomarlo sin pasarte.`, 'baja'); }
   const short = b.filter((r, i) => r < R[i][0]).length;
   if (b[0] < R[0][0] || short > 1) {
     let n = 1; while (n < 6 && R.some((r, i) => { const v = move(-n), x = o.follow(v, i) ?? v; return est({ w: W[i], r: b[i] }, x) < r[0]; }) && Math.abs(L(move(-n - 1))) >= L(w) * .8) n++;

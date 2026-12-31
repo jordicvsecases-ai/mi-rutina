@@ -10,12 +10,12 @@ const exs = d => Object.keys(EX).filter(k => k[0] === d && !EX[k].old && !EX[k].
 const ids = l => { const o = exs(l.day).map(k => l.sub[k] || k).filter(k => !l.omit.includes(k)); if (S.log.some(x => x.id === l.id)) for (const k in l.ex) if (!o.includes(k)) o.push(k); return o; }; // ejercicios de un entreno abierto, con sus cambios de hoy
 const idsOf = l => Object.keys(EX).filter(k => k[0] === l.day && l.ex[k]).concat(Object.keys(l.ex).filter(k => k[0] !== l.day)); // los de un entreno guardado
 const dayOf = id => S.cur && ids(S.cur).includes(id) ? DAYS.find(d => d.id === S.cur.day) : DAYS.find(d => d.id === id[0]);
-const PARTS = { perfil: ['name', 'height', 'bw'], pesos: ['bws'], cre: ['cre'], aj: ['step', 'sound'], av: ['rem'], base: ['base'], cur: ['cur'], plan: ['lv', 'lvno', 'des', 'desno', 'skip'] }; // cada parte se sincroniza por separado
+const PARTS = { perfil: ['name', 'height', 'bw'], pesos: ['bws'], cre: ['cre'], aj: ['step', 'sound'], av: ['rem'], base: ['base'], cur: ['cur'], plan: ['lv', 'lvno', 'des', 'desno', 'skip', 'aj', 'rev'] }; // cada parte se sincroniza por separado
 const isD = x => /^\d{4}-\d\d-\d\d$/.test(x || '') ? x : null;
 
 // ---------- Datos guardados ----------
 function clean(o) { // solo deja pasar datos con la forma esperada (sirve también para las copias importadas)
-  const S = { v: 3, at: 0, ats: {}, gone: [], gt: {}, lv: {}, lvno: {}, des: null, desno: null, skip: null, name: '', height: '', base: BASE, log: [], cur: null, bw: BASE_BW, step: {}, sound: true, bws: [], cre: [], rem: { cre: { on: true, t: '15:00' }, days: Object.fromEntries(DAYS.map(d => [d.id, { on: true, t: d.wd % 6 ? '16:00' : '11:00' }])) } };
+  const S = { v: 3, aj: {}, rev: null, at: 0, ats: {}, gone: [], gt: {}, lv: {}, lvno: {}, des: null, desno: null, skip: null, name: '', height: '', base: BASE, log: [], cur: null, bw: BASE_BW, step: {}, sound: true, bws: [], cre: [], rem: { cre: { on: true, t: '15:00' }, days: Object.fromEntries(DAYS.map(d => [d.id, { on: true, t: d.wd % 6 ? '16:00' : '11:00' }])) } };
   if (!o || typeof o !== 'object') return S;
   const one = l => { if (!l || !DAYS.some(d => d.id === l.day) || !/^\d{4}-\d\d-\d\d$/.test(l.date)) return null;
     const r = { id: +l.id || Date.now() + Math.random(), day: l.day, date: l.date, start: +l.start || 0, min: +l.min || 0, ex: {}, warm: {}, more: {}, sub: {}, omit: [], menos: {} };
@@ -29,6 +29,8 @@ function clean(o) { // solo deja pasar datos con la forma esperada (sirve tambi�
   for (const p in PARTS) S.ats[p] = +(o.ats ? o.ats[p] : o.at) || 0; for (const k in o.gt || {}) if (+k && +o.gt[k]) S.gt[k] = +o.gt[k];
   for (const k in o.lv || {}) for (let n = CHAIN[k]; n && !EX[k]?.up; n = CHAIN[n]) if (n === o.lv[k]) S.lv[k] = n;
   for (const k in o.lvno || {}) if (EX[k] && isD(o.lvno[k])) S.lvno[k] = o.lvno[k]; S.des = isD(o.des); S.desno = isD(o.desno); S.skip = isD(o.skip);
+  S.aj = {}; for (const k in o.aj || {}) { const a = o.aj[k]; if (EX[k] && a && Array.isArray(a.sets)) S.aj[k] = { de: +a.de, why: String(a.why || '').slice(0, 200), sets: a.sets.slice(0, 12).map(s => ({ w: s?.w == null ? null : parse(s.w), r: parse(s?.r) })) }; }
+  const v = o.rev; S.rev = v && +v.log ? { log: +v.log, estado: String(v.estado || ''), texto: String(v.texto || '').slice(0, 1500), cambios: (Array.isArray(v.cambios) ? v.cambios : []).filter(k => EX[k]), preguntas: (Array.isArray(v.preguntas) ? v.preguntas : []).slice(0, 4).map(p => ({ tipo: String(p?.tipo || ''), ejercicio: String(p?.ejercicio || ''), txt: String(p?.txt || '').slice(0, 300), st: String(p?.st || '') })) } : null;
   S.name = String(o.name || '').slice(0, 40); S.height = String(o.height || '').slice(0, 20);
   const base = {}; for (const k in o.base || {}) if (EX[k] && Array.isArray(o.base[k])) { const p = o.base[k].slice(0, 12).filter(s => Array.isArray(s) && (parse(s[0]) || parse(s[1]))).map(s => [s[0] == null ? null : parse(s[0]), s[1] == null ? null : parse(s[1])]); if (p.length) base[k] = p; }
   S.base = { ...BASE, ...base };
@@ -45,7 +47,8 @@ let warned = false; const save = (touch = true) => { const now = shot(); if (tou
 const sorted = () => [...S.log].sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
 
 // ---------- Cálculos ----------
-const step = id => S.step[id] || EX[id].st || 2.5, round = (id, w) => Math.round(w / step(id) + 1e-9) * step(id);
+const step = id => GR(id).map(k => S.step[k]).find(Boolean) || EX[id].st || 2.5, round = (id, w) => { const L = escalera(id); return L ? L[cerca(L, w)] : Math.round(w / step(id) + 1e-9) * step(id); };
+const mover = (id, w, n) => { const L = escalera(id); return L ? (w ? L[Math.max(0, Math.min(L.length - 1, cerca(L, w) + n))] : n > 0 ? L[0] : 0) : Math.max(0, +((w || 0) + step(id) * n).toFixed(2)); };
 const desOn = d => !!S.des && daysTo(S.des, d) >= 0 && daysTo(S.des, d) < 7; // semana de descarga en marcha
 let when = null; const light = id => EX[id].leg && (when || S.cur?.date || iso()) < LEG_LIGHT_UNTIL;
 const mode = () => when ? { des: desOn(when) } : S.cur || { des: desOn(iso()) };
@@ -58,7 +61,9 @@ function follow(id, w, i) { // peso de la serie i a partir de la primera
 const editing = () => !!S.cur && S.log.some(x => x.id === S.cur.id);
 function src(id) { // la última vez que hizo el ejercicio, o el punto de partida del 24 de diciembre
   const kg = EX[id].u === 'kg' || EX[id].u === 'ayuda';
-  for (const k of [id, EX[id].like].filter(Boolean)) { for (const l of sorted()) { if (soft(l)) continue; const s = (l.ex[k] || []).filter(s => s.ok && s.r && (!kg || s.w != null)); if (s.length) return { date: l.date, sets: s, more: !!l.more[k] }; } if (S.base[k]) return { date: BASE_DATES[k] || BASE_DAY, sets: S.base[k].map(([w, r]) => ({ w, r })), more: false, base: true }; }
+  const g = [id, ...GR(id).filter(k => k !== id)];
+  for (const l of sorted()) { if (soft(l)) continue; for (const k of g) { const s = (l.ex[k] || []).filter(s => s.ok && s.r && (!kg || s.w != null)); if (s.length) return { date: l.date, sets: s, more: !!l.more[k], log: l.id, otro: k !== id && String(EX[k].sets[0]) !== String(EX[id].sets[0]) }; } }
+  for (const k of g) if (S.base[k]) return { date: BASE_DATES[k] || BASE_DAY, sets: S.base[k].map(([w, r]) => ({ w, r })), more: false, base: true };
   return null;
 }
 const adviseOn = (id, d) => { when = d; try { return advise(id); } finally { when = null; } };
@@ -67,7 +72,8 @@ const advise = id => { const p = src(id);
   const m = mode(); if (p && (m.flo || m.des)) { // día flojo o descarga: lo mismo que la última vez, sin subir
     const kg = EX[id].u === 'kg' || EX[id].u === 'ayuda', c = kg && coach(id, p, { R: plan(id), step: step(id), bw: S.bw || BASE_BW, light: true, today: when || iso(), follow: (w, i) => follow(id, w, i) }), t = m.des ? 'Semana de descarga: ' : 'Día flojo: ';
     return { sets: c ? c.sets : plan(id).map((_, i) => ({ w: null, r: (p.sets[i] || p.sets.at(-1)).r })), t: t + (c?.kind === 'baja' ? 'un poco menos de peso' : kg ? 'mismo peso, menos series' : 'menos series'), why: 'Hoy no se sube nada, y este día no cuenta para calcular tus próximos pesos.', kind: 'igual' }; }
-  return p && coach(id, p, { R: plan(id), step: step(id), bw: S.bw || BASE_BW, light: light(id), today: when || iso(), follow: (w, i) => follow(id, w, i) }); };
+  const aj = p && S.aj[id]; if (aj && aj.de === p.log && aj.sets.length === plan(id).length) return { sets: aj.sets, t: 'Ajustado por la IA', why: aj.why || 'Lo cambió al repasar tu último entreno. Puedes deshacerlo en el repaso del entreno.', kind: 'igual' };
+  return p && coach(id, p, { R: plan(id), ladder: escalera(id), step: step(id), bw: S.bw || BASE_BW, light: light(id), today: when || iso(), follow: (w, i) => follow(id, w, i) }); };
 function rows(id) {
   if (S.cur?.ex[id]) return S.cur.ex[id];
   const c = advise(id); return plan(id).map((s, i) => c ? { ...c.sets[i], ok: false } : { w: null, r: s[0], ok: false });
@@ -189,6 +195,7 @@ function hoy() {
     $('finish').onclick = () => { const l = acabado(cur, cur.min || (cur.date === iso() ? Math.min(300, m) : 0));
       if (!Object.keys(l.ex).length) return toast('Aún no has marcado ninguna serie.');
       if (!editing()) { delete l.corto; if (pocas() && confirm('Has hecho menos de la mitad.\\n\\nAceptar: lo recuperas otro día.\\nCancelar: cuenta como hecho.')) l.corto = true; }
+      if (!editing()) setTimeout(() => repasar(l.id), 0);
       S.log = S.log.filter(x => x.id !== l.id).concat(l); pick = null; S.cur = null; endId = l.id; stopT(); save(); location.hash = 'resumen'; const n = prs(l).length; n ? party(n === 1 ? 'Entreno guardado, con un récord.' : `Entreno guardado, con ${n} récords.`) : toast('Entreno guardado.'); };
     $('drop').onclick = () => { const old = S.cur; S.cur = null; stopT(); save(); hoy(); toast('Entreno descartado.', 'Deshacer', () => { S.cur = old; save(); route(); }); };
   }
@@ -218,7 +225,7 @@ function ejercicio(id) {
     <div class="pad"><h2>Series</h2>${l ? `<p class="mut sm" style="margin-bottom:10px">${l.base ? 'El' : 'La última vez,'} ${fmtD(l.date)}: ${brief(id, l.sets)}${l.more ? ' (podías hacer más)' : ''}</p>` : ''}
   ${(b => b ? `<p class="sm" style="margin-bottom:10px">Tu récord: <b>${mark(id, b.top)}</b>. <a href="#progreso" id="seep">Ver progreso</a></p>` : '')(best(id, S.log))}
   ${edit ? '' : c ? `<div class="coach ${c.kind}"><b>${c.t}</b><p>${c.why}</p></div><p class="sm mut">Marca ✓ al terminar cada serie. Toca el número solo si has hecho otra cosa.</p>` : `<div class="coach"><b>Primera vez: eliges tú</b><p>Pon un peso con el que llegues a las repeticiones y te sobren 1 o 2. El próximo día ya te lo digo yo.</p></div>`}
-  <div id="sets"></div>${weighted ? `<label class="fld sm" style="grid-template-columns:1fr 96px;align-items:center">Lo mínimo que puedes subir en este ejercicio (kg)<input id="stepw" inputmode="decimal" value="${num(step(id))}"></label>` : ''}</div>`}
+  <div id="sets"></div>${weighted && escalera(id) ? `<p class="mut sm">${TOOL[id] === 'man' ? 'Mancuernas: de 1 en 1 kg hasta 10, y de 2 en 2 desde 10.' : 'Placas de 7 kg y una o dos mini pesas de 2,5.'}</p>` : weighted ? `<label class="fld sm" style="grid-template-columns:1fr 96px;align-items:center">Lo mínimo que puedes subir en este ejercicio (kg)<input id="stepw" inputmode="decimal" value="${num(step(id))}"></label>` : ''}</div>`}
   <div class="pad"><div class="two">${prev ? `<a class="go alt" href="#ex-${prev}">Anterior</a>` : '<a class="go alt" href="#hoy">Lista</a>'}${next ? `<a class="go" href="#ex-${next}">Siguiente</a>` : '<a class="go" href="#hoy">Al resumen</a>'}</div></div></div>`;
   if (a) {
     const o = Anim.add($('cv'), id, $('cap')); if (!o.play) $('play').textContent = 'Ver';
@@ -245,7 +252,7 @@ function ejercicio(id) {
     $('sets').querySelectorAll('[data-fix]').forEach(b => b.onclick = () => { const n = +b.dataset.fix; open.add(n); draw(); $('r' + n).focus({ preventScroll: true }); });
     const put = (k, n, v) => { const q = own(id); q[n][k] = v; if (k === 'w' && (n === 0 || e.t !== 'PI')) for (let z = n + 1; z < q.length; z++) if (!q[z].ok) { const f = follow(id, v, z); if (f != null || e.u !== 'ayuda') q[z].w = f; } save(); };
     $('sets').querySelectorAll('input').forEach(x => { x.onfocus = () => x.select(); x.onchange = () => { const v = x.value.trim() === '' ? null : parse(x.value); put(x.dataset.k, +x.dataset.n, x.dataset.k === 'r' && v != null ? Math.round(v) : v); sync(); }; });
-    $('sets').querySelectorAll('[data-s]').forEach(b => b.onclick = () => { const k = b.dataset.k, n = +b.dataset.n, by = k === 'w' ? step(id) : e.u === 'seg' ? 5 : 1; put(k, n, Math.max(0, +((rows(id)[n][k] || 0) + by * b.dataset.s).toFixed(2))); sync(); });
+    $('sets').querySelectorAll('[data-s]').forEach(b => b.onclick = () => { const k = b.dataset.k, n = +b.dataset.n, by = e.u === 'seg' && k === 'r' ? 5 : 1, v = rows(id)[n][k]; put(k, n, k === 'w' ? mover(id, v, +b.dataset.s) : Math.max(0, +((v || 0) + by * b.dataset.s).toFixed(2))); sync(); });
     $('sets').querySelectorAll('[data-c]').forEach(b => b.onclick = () => { const n = +b.dataset.c, q = own(id), s = q[n];
       if (!s.ok && weighted && s.w == null) { $('w' + n).focus(); return toast(e.u === 'ayuda' ? 'Pon los kg de ayuda (0 si no usas).' : 'Pon primero los kilos.'); } if (!s.ok && !s.r) { $('r' + n).focus(); return toast('Pon primero las repeticiones.'); }
       const rec = !s.ok && beats(id, s, (() => { const o = older(S.cur); return best(id, o) && best(id, [...o, { ex: { [id]: q } }]); })());
@@ -260,7 +267,7 @@ function ejercicio(id) {
 // ---------- Marcas y récords ----------
 const e1 = s => s.r <= 1 ? s.w : s.w * (1 + Math.min(s.r, 15) / 30); // 1RM estimado (Epley)
 const kind = id => ({ kg: 'kg', ayuda: 'ayuda', reps: 'reps', seg: 'seg' })[EX[id].u];
-const good = (id, l) => (l.ex[id] || []).filter(s => s.ok && s.r && (kind(id) === 'reps' || kind(id) === 'seg' || s.w != null));
+const good = (id, l) => GR(id).flatMap(k => l.ex[k] || []).filter(s => s.ok && s.r && (kind(id) === 'reps' || kind(id) === 'seg' || s.w != null));
 const older = l => sorted().reverse().filter(x => x.id !== l.id && (x.date < l.date || x.date === l.date && x.id < l.id));
 function best(id, logs) { // mejores marcas de un ejercicio en esos entrenos
   const all = logs.flatMap(l => good(id, l)); if (!all.length) return null; const k = kind(id);
@@ -286,7 +293,9 @@ function resumen() {
   <div class="pad"><dl class="kpi"><div><dt>Series</dt><dd>${sets.length}</dd></div><div><dt>Peso movido</dt><dd>${Math.round(vol).toLocaleString('es-ES')} kg</dd></div>${l.min ? `<div><dt>Duración</dt><dd>${l.min} min</dd></div>` : ''}</dl></div>
   ${r.length ? `<div class="pad"><h2>Récords de hoy</h2><ul class="recs">${r.map(([id, t]) => `<li><b>${EX[id].n}</b><span>${t}</span></li>`).join('')}</ul></div>` : ''}
   ${l === sorted().find(x => x.day === l.day) ? `<div class="pad"><h2>El próximo ${d.name.toLowerCase()}</h2><ul class="recs">${exs(l.day).filter(id => l.ex[id]).map(id => { const t = day(l.date), c = adviseOn(id, iso(new Date(t.getFullYear(), t.getMonth(), t.getDate() + 7))); return `<li><b>${EX[id].n}</b><span>${c.kind === 'sube' ? '<i class="tri">▲</i> ' : ''}${brief(id, c.sets)}</span></li>`; }).join('')}</ul></div>` : ''}
+  <div class="pad" id="rev"></div>
   <div class="pad"><div class="two"><a class="go alt" href="#historial">Historial</a><a class="go" href="#progreso">Ver progreso</a></div></div></div>`;
+  pintaRepaso(l.id);
 }
 
 // ---------- Gráfica de una línea ----------
@@ -384,7 +393,7 @@ function ajustes() {
   <div class="pad" style="padding-top:32px" id="nube"></div>
   <div class="pad" style="padding-top:32px" id="rem"></div>
   <div class="pad" style="padding-top:32px" id="iaset"></div>
-  <div class="pad" style="padding-top:32px"><h2>Copia de seguridad</h2><p class="mut" id="syncst" role="status">${esc(Sync.status.text)}</p><p class="mut">Para pasar tus datos a otra versión de la app, cópialos aquí y pégalos allí. Al recuperar, los entrenos se unen con los que ya tengas. La clave de la IA y el código de perfil no van en la copia.</p><div class="btns"><button id="copy">Copiar mis datos</button>${framed ? '' : '<button id="dl">Descargar archivo</button>'}</div>
+  <div class="pad" style="padding-top:32px"><h2>Copia de seguridad</h2><p class="mut" id="syncst" role="status">${esc(window.claude?.use ? Sync.status.text : Nube.code() ? 'Guardado en este dispositivo y sincronizado con tu perfil.' : 'Guardado solo en este dispositivo.')}</p><p class="mut">Para pasar tus datos a otra versión de la app, cópialos aquí y pégalos allí. Al recuperar, los entrenos se unen con los que ya tengas. La clave de la IA y el código de perfil no van en la copia.</p><div class="btns"><button id="copy">Copiar mis datos</button>${framed ? '' : '<button id="dl">Descargar archivo</button>'}</div>
   <label class="fld">Recuperar una copia<textarea id="imp" rows="3" placeholder="Pega aquí el texto de la copia"></textarea></label><div class="btns"><button id="load">Recuperar</button><button id="pickf">Elegir archivo</button><input type="file" id="file" accept=".json,application/json,text/plain" hidden></div></div>
   <div class="pad" style="padding-top:32px"><details><summary>Reglas generales</summary><div><ol class="rules">${RULES.map(r => `<li>${r}</li>`).join('')}</ol></div></details>
   <details><summary>Créditos de las fotos</summary><div><p class="cred">La foto de la barra en zigzag es de tu gimnasio. El resto son de Wikimedia Commons, recortadas y reducidas; las CC BY-SA mantienen su licencia. Los ejercicios sin foto llevan solo animación. Las animaciones son propias y orientativas.</p>${CRED.map(([n, f, a, l]) => `<p class="cred">${n}: <a href="${CM + f}" target="_blank" rel="noopener">foto</a> de ${a}, ${LIC[l] ? `<a href="https://creativecommons.org/licenses/${LIC[l]}" target="_blank" rel="noopener">${l}</a>` : l}</p>`).join('')}</div></details></div>`;
@@ -396,7 +405,7 @@ function ajustes() {
   $('snd').onclick = () => { S.sound = !S.sound; save(); if (S.sound) { audio(); beep(); } ajustes(); };
   const data = () => JSON.stringify(S);
   $('copy').onclick = async () => { try { await navigator.clipboard.writeText(data()); toast('Copiado. Pégalo en una nota o en un mensaje para ti.'); } catch { $('imp').value = data(); $('imp').select(); toast('Selecciona y copia el texto del recuadro.'); } };
-  if ($('dl')) $('dl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data()], { type: 'application/json' })); a.download = `mi-rutina-${iso()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+  if ($('dl')) $('dl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data()], { type: 'application/json' })); a.download = `deepgym-${iso()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
   const load = t => { let o; try { o = JSON.parse(t); } catch {} if (!o || !Array.isArray(o.log)) return toast('Eso no parece una copia de esta app.'); const old = JSON.stringify(S), n = S.log.length, c = clean(o), now = Date.now(); for (const l of c.log) if (S.gone.includes(l.id)) l.m = now; S.gone = S.gone.filter(id => !c.log.some(l => l.id === id)); for (const l of c.log) delete S.gt[l.id];
     S = unir(S, c); save(); ajustes(); toast(`Copia recuperada. Entrenos: ${S.log.length} (${S.log.length - n} nuevos).`, 'Deshacer', () => { const now = S, b = clean(JSON.parse(old)); b.gone = [...new Set([...b.gone, ...now.log.filter(l => !b.log.some(x => x.id === l.id)).map(l => l.id)])]; for (const id of b.gone) b.gt[id] ||= Date.now(); for (const l of b.log) l.m = Date.now(); S = b; save(); route(); }); };
   $('load').onclick = () => load($('imp').value); $('pickf').onclick = () => $('file').click(); $('file').onchange = async ev => { const f = ev.target.files[0]; if (f) load(await f.text()); };
@@ -459,7 +468,7 @@ function remState(msg) { $('remst').textContent = msg || (!Nube.code() ? 'Conect
 function drawRem() {
   const R = S.rem, line = (k, n, o) => `<div class="rl"><label><input type="checkbox" id="ro-${k}" data-on="${k}" ${o.on ? 'checked' : ''}>${n}</label><input type="time" id="rt-${k}" data-t="${k}" value="${o.t}" aria-label="Hora: ${n}"></div>`, at = k => k === 'cre' ? S.rem.cre : S.rem.days[k];
   $('rem').innerHTML = `<h2>Avisos</h2>${line('cre', 'Creatina, cada día', R.cre)}${DAYS.map(d => line(d.id, `Entreno del ${d.name.toLowerCase()}`, R.days[d.id])).join('')}` + (canPush() ? `
-  <p id="remst" class="note" role="status"></p>${Nube.code() ? `<div class="btns">${avOn() ? '<button id="rtest">Enviar aviso de prueba</button><button id="roff">Desactivar</button>' : '<button id="ron" class="yes">Activar avisos aquí</button>'}</div>` : ''}` : `<p class="note">${framed ? 'Dentro de Claude la app no puede mandar avisos: pon estas horas como alarmas en el móvil.' : 'Los avisos solo funcionan con la app instalada. En iPhone, ábrela desde su icono, no desde Safari.'}</p>`);
+  <p id="remst" class="note" role="status"></p>${Nube.code() ? `<div class="btns">${avOn() ? '<button id="rtest">Enviar aviso de prueba</button><button id="rwait">Prueba: avisar en 2 minutos</button><button id="roff">Desactivar</button>' : '<button id="ron" class="yes">Activar avisos aquí</button>'}</div>` : ''}` : `<p class="note">${framed ? 'Dentro de Claude la app no puede mandar avisos: pon estas horas como alarmas en el móvil.' : 'Los avisos solo funcionan con la app instalada. En iPhone, ábrela desde su icono, no desde Safari.'}</p>`);
   $('rem').querySelectorAll('[data-on]').forEach(x => x.onchange = () => { at(x.dataset.on).on = x.checked; save(); });
   $('rem').querySelectorAll('[data-t]').forEach(x => x.onchange = () => { if (x.value) { at(x.dataset.t).t = x.value.slice(0, 5); save(); } else x.value = at(x.dataset.t).t; });
   if (!canPush()) return; remState();
@@ -467,6 +476,7 @@ function drawRem() {
     if (await ask !== 'granted') return remState('Has bloqueado los avisos. Permítelos en los ajustes del dispositivo y vuelve a intentarlo.');
     remState('Activando…'); try { await subscribe(); avSet(true); await Nube.sync(true); drawRem(); toast('Avisos activados.'); } catch (x) { remState(x.message || 'No se han podido activar.'); } };
   if ($('rtest')) $('rtest').onclick = async () => { remState('Enviando…'); try { const s = await subscribe(); await Nube.call('/prueba', { e: s.endpoint }); remState('Enviado. Debería llegarte en unos segundos.'); } catch (x) { remState(x.message); } };
+  if ($('rwait')) $('rwait').onclick = async () => { try { const s = await subscribe(); remState('Esperando 2 minutos. Cambia ahora a otra app o bloquea el móvil, sin cerrar esta.'); await Nube.call('/espera', { e: s.endpoint, s: 120 }, undefined, 150000); remState('El servidor ha enviado el aviso.'); } catch (x) { remState(x.message); } };
   if ($('roff')) $('roff').onclick = async () => { try { const s = await (await navigator.serviceWorker.ready).pushManager.getSubscription(); if (s) { await Nube.call('/baja', { e: s.endpoint }).catch(() => {}); await s.unsubscribe(); } } catch {} avSet(false); drawRem(); };
 }
 
@@ -477,10 +487,15 @@ function drawIA() {
   const c = IA.get(); $('iaset').innerHTML = `<h2>Asistente con IA</h2><p class="note" id="iast" role="status">${c.key ? `Clave de ${PROV[c.prov]} guardada en este dispositivo.` : 'Sin clave. La app funciona igual sin ella.'}</p>
   <label class="fld">IA que usas<select id="iap">${Object.entries(PROV).map(([k, n]) => `<option value="${k}" ${k === c.prov ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
   <label class="fld">Clave<input id="iak" type="password" autocomplete="off" placeholder="${c.key ? 'Pega otra para cambiarla' : 'Pégala aquí'}"></label><div class="btns"><button id="ias" class="yes">Guardar clave</button>${c.key ? '<button id="iax" class="bad">Borrar clave</button>' : ''}</div>
+  ${c.key && c.prov === 'deepseek' ? gastoHTML() : ''}
   <p class="mut sm" style="margin-top:12px">Con el perfil conectado se guarda también en tu servidor y llega a tus otros dispositivos; no va en la copia de seguridad. La IA recibe tu rutina, tus últimos entrenos y lo que escribas, no tu nombre ni tu peso corporal.</p>`;
   $('ias').onclick = () => { const k = $('iak').value.trim(); if (k.length < 15 || /\s/.test(k)) { $('iast').textContent = 'Eso no parece una clave. Cópiala entera, sin espacios.'; return; } const ok = IA.set($('iap').value, k); Nube.later(); drawIA(); toast(ok ? 'Clave guardada.' : 'Este navegador no deja guardar la clave.'); };
+  pintaSaldo();
   if ($('iax')) $('iax').onclick = () => { IA.set(IA.get().prov, ''); Nube.later(); drawIA(); toast(Nube.code() ? 'Clave borrada en tus dispositivos.' : 'Clave borrada de este dispositivo.'); };
 }
+const usd = n => n > 0 && n < .01 ? 'menos de 0,01 $' : `${n.toFixed(2).replace('.', ',')} $`;
+function gastoHTML() { const g = IA.gasto(); return `<p style="margin-top:14px"><b>Saldo que te queda:</b> <span id="saldo">consultando…</span></p><p><b>Gasto de este mes:</b> ${usd(g.usd)} aprox. (${g.n} ${g.n === 1 ? 'consulta' : 'consultas'})</p><p class="mut sm">El gasto cuenta solo lo de DeepGYM en este dispositivo. El saldo es el de toda tu cuenta.</p>`; }
+async function pintaSaldo() { if (!$('saldo')) return; const s = await IA.saldo(), el = $('saldo'); if (el) el.innerHTML = s ? (s.moneda === 'USD' ? usd(s.total) : `${num(s.total)} ${esc(s.moneda)}`) : 'no lo puedo leer desde aquí; <a href="https://platform.deepseek.com/usage" target="_blank" rel="noopener">míralo en DeepSeek</a>'; }
 let chat = [], busyIA = false;
 let visto = null; // el ejercicio desde el que se abrió el asistente
 addEventListener('hashchange', e => { const o = new URL(e.oldURL).hash; if (location.hash !== '#asistente') visto = null; else if (o.startsWith('#ex-') && EX[o.slice(4)]) { visto = o.slice(4); if (!S.cur) pick = dayOf(visto).id; } });
@@ -575,15 +590,74 @@ function asistente() {
 let T = null, ac = null, wake = null;
 const audio = () => { try { ac ||= new (window.AudioContext || webkitAudioContext)(); ac.resume(); } catch {} };
 function beep(kind) { if (!ac) return; const notes = [[0, 659, .35], [.18, 988, .7], ...(kind === 'next' ? [[.42, 1319, .8]] : [])]; // dos notas suaves que suben; una más si toca otro ejercicio
-  for (const [t, f, len] of notes) { const o = ac.createOscillator(), g = ac.createGain(), n = ac.currentTime + .05 + t; o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(.001, n); g.gain.exponentialRampToValueAtTime(.22, n + .015); g.gain.exponentialRampToValueAtTime(.001, n + len); o.connect(g).connect(ac.destination); o.start(n); o.stop(n + len + .02); } }
+  const veces = kind === 'next' ? 3 : 2; // tres pitidos agudos y fuertes, repetidos; una vez más si toca otro ejercicio
+  for (let v = 0; v < veces; v++) for (const [i, f] of [1568, 1568, 2093].entries()) { const o = ac.createOscillator(), g = ac.createGain(), n = ac.currentTime + .05 + v * .75 + i * .16, len = i === 2 ? .3 : .11; o.type = 'square'; o.frequency.value = f; g.gain.setValueAtTime(.001, n); g.gain.exponentialRampToValueAtTime(.85, n + .008); g.gain.setValueAtTime(.85, n + len - .02); g.gain.exponentialRampToValueAtTime(.001, n + len); o.connect(g).connect(ac.destination); o.start(n); o.stop(n + len + .02); } }
 addEventListener('pointerdown', () => { if (S.sound) audio(); }); // el navegador solo deja sonar tras un toque
-function startT(s, next) { T = { end: Date.now() + s * 1e3, total: s, next }; try { localStorage.setItem(KEY + '.t', JSON.stringify(T)); } catch {} navigator.wakeLock?.request('screen').then(w => T ? wake = w : w.release()).catch(() => {}); showT(); }
-function stopT() { T = null; $('timer').hidden = true; try { localStorage.removeItem(KEY + '.t'); } catch {} wake?.release().catch(() => {}); wake = null; }
+function startT(s, next) { T = { end: Date.now() + s * 1e3, total: s, next }; try { localStorage.setItem(KEY + '.t', JSON.stringify(T)); } catch {} navigator.wakeLock?.request('screen').then(w => T ? wake = w : w.release()).catch(() => {}); avisoServidor(); showT(); }
+function stopT() { if (document.visibilityState === 'visible') cancelaAviso(); T = null; $('timer').hidden = true; try { localStorage.removeItem(KEY + '.t'); } catch {} wake?.release().catch(() => {}); wake = null; }
 function showT() { if (!T) return; const ms = T.end - Date.now(); if (ms <= 0) { const late = ms < -4000; const nx = EX[T.next] ? T.next : null; stopT(); if (!late) { if (S.sound) beep(nx ? 'next' : 'rest'); try { navigator.vibrate?.(nx ? [150, 80, 150, 80, 400] : [200, 100, 200]); } catch {} } return nx ? toast(`Toca el siguiente: ${EX[nx].n}`, 'Ir', () => location.hash = 'ex-' + nx) : toast('Descanso terminado.'); } $('timer').hidden = false; $('tleft').textContent = mmss(Math.ceil(ms / 1e3)); $('tbar').style.transform = `scaleX(${Math.min(1, ms / 1e3 / T.total)})`; }
 setInterval(showT, 200); document.addEventListener('visibilitychange', showT);
-const add = s => { if (T) { T.end += s * 1e3; T.total = Math.max(T.total, (T.end - Date.now()) / 1e3); try { localStorage.setItem(KEY + '.t', JSON.stringify(T)); } catch {} showT(); } };
+const add = s => { if (T) { T.end += s * 1e3; T.total = Math.max(T.total, (T.end - Date.now()) / 1e3); try { localStorage.setItem(KEY + '.t', JSON.stringify(T)); } catch {} avisoServidor(); showT(); } };
 $('tless').onclick = () => add(-15); $('tmore').onclick = () => add(15); $('tskip').onclick = stopT;
 try { const t = JSON.parse(localStorage.getItem(KEY + '.t')); if (t?.end > Date.now()) T = t; } catch {}
+
+// ---------- Aviso de descanso desde tu servidor (respaldo por si el móvil duerme la app) ----------
+let turno = null;
+const suscrito = async () => (await (await navigator.serviceWorker.ready).pushManager.getSubscription())?.endpoint;
+async function avisoServidor() {
+  if (!canPush() || !Nube.code() || !avOn() || !T) return; const n = turno = String(Date.now()), s = (T.end - Date.now()) / 1e3 + 1.5;
+  try { const e = await suscrito(); if (e && n === turno) await Nube.call('/espera', { e, n, s }, undefined, (s + 20) * 1000); } catch {}
+}
+async function cancelaAviso() { const n = turno; turno = null; if (!n) return; try { const e = await suscrito(); if (e) await Nube.call('/cancela', { e, n }); } catch {} }
+
+// ---------- Repaso de la IA al terminar un entreno ----------
+// Ajusta sola pesos y repeticiones (con límites y deshacer). Ejercicios, series y reglas: solo pregunta.
+let repasando = 0;
+const proximo = id => { const wd = DAYS.find(d => d.id === id[0]).wd; for (let i = 1; i < 9; i++) if (wdDe(plus(i)) === wd) return plus(i); };
+const pasos = (id, w) => escalera(id) ? [mover(id, w, -1), w, mover(id, w, 1)] : [Math.max(0, +(w - step(id)).toFixed(2)), w, +(w + step(id)).toFixed(2)];
+async function repasar(logId) {
+  const l = S.log.find(x => x.id === logId); if (!l || framed || repasando || l.flo || l.des) return;
+  if (!IA.get().key) { S.rev = { log: logId, estado: 'sinclave' }; save(); return pintaRepaso(logId); }
+  repasando = logId; pintaRepaso(logId);
+  const ids = [...new Set(idsOf(l).flatMap(GR))].filter(id => !EX[id].old && !EX[id].up), props = {};
+  for (const id of ids) { delete S.aj[id]; const c = adviseOn(id, proximo(id)); if (c) props[id] = c; }
+  const system = `Repasas un entreno de gimnasio ya terminado, en español de España, muy sencillo y sin markdown. Objetivo: estética y algo de fuerza.
+La app ya calculó la PROPUESTA de la próxima vez de cada ejercicio con reglas fijas. Busca solo cosas raras: un salto demasiado ambicioso o demasiado flojo para lo que hizo.
+Puedes corregir pesos y repeticiones SOLO con los PESOS permitidos y dentro del RANGO, con el mismo número de series. Si la propuesta está bien, no la toques.
+No cambias ejercicios, series ni reglas: si crees que conviene, escríbelo en "preguntas".
+Responde SOLO con JSON: {"texto": "resumen de máximo 60 palabras", "propuestas": [{"tipo": "ajustar", "ejercicio": "id", "series": [{"w": 20, "r": 9}], "motivo": "frase corta"}, {"tipo": "preguntar", "ejercicio": "id", "texto": "pregunta corta"}, {"tipo": "subir_nivel", "ejercicio": "id"}]}`;
+  const msg = `HECHO HOY (kg x repeticiones; en dominada asistida el peso es la ayuda):
+${idsOf(l).map(id => `${id} ${EX[id].n}: ${l.ex[id].map(s => `${s.w ?? '-'}x${s.r}`).join(', ')}${l.more[id] ? ' (podía hacer más)' : ''}`).join('\n')}
+PROPUESTA PARA LA PRÓXIMA VEZ
+${Object.entries(props).map(([id, c]) => `${id} ${EX[id].n}: ${c.sets.map(s => `${s.w ?? '-'}x${s.r}`).join(', ')} | RANGO ${plan(id).map(range).join(' / ')} | PESOS ${[...new Set(c.sets.flatMap(s => s.w == null ? [] : pasos(id, s.w)))].sort((a, b) => a - b).join(', ') || 'sin peso'}`).join('\n')}
+SIGUIENTE NIVEL POSIBLE: ${ids.filter(id => CHAIN[id]).join(', ') || 'ninguno'}`;
+  try {
+    const a = await IA.ask(system, [{ yo: 1, t: msg }]), cambios = [], preguntas = [];
+    for (const p of a.propuestas) {
+      const id = p?.ejercicio; if (typeof id !== 'string' || !Object.hasOwn(EX, id) || !ids.includes(id)) continue;
+      if (p.tipo === 'ajustar') { const c = props[id], R = plan(id); if (!c || !Array.isArray(p.series) || p.series.length !== c.sets.length) continue;
+        const sets = p.series.map((s, i) => ({ w: c.sets[i].w == null ? null : +s?.w, r: Math.round(+s?.r) }));
+        if (!sets.every((s, i) => s.r >= R[i][0] && s.r <= R[i][1] && (s.w == null || pasos(id, c.sets[i].w).includes(s.w)))) continue;
+        if (sets.every((s, i) => s.w === c.sets[i].w && s.r === c.sets[i].r)) continue;
+        S.aj[id] = { de: src(id)?.log, why: String(p.motivo || '').slice(0, 200), sets }; cambios.push(id); }
+      else if (p.tipo === 'subir_nivel' && CHAIN[id]) preguntas.push({ tipo: 'subir_nivel', ejercicio: id, txt: `¿Pasar a ${EX[CHAIN[id]].n.toLowerCase()}?`, st: '' });
+      else if (p.tipo === 'preguntar' && p.texto) preguntas.push({ tipo: 'preguntar', ejercicio: id, txt: `${EX[id].n}: ${p.texto}`, st: '' });
+    }
+    S.rev = { log: logId, estado: 'ok', texto: a.texto, cambios, preguntas };
+  } catch (x) { S.rev = { log: logId, estado: 'fallo', texto: x.mine ? x.message : 'No se ha podido repasar.' }; }
+  repasando = 0; save(); if (location.hash === '#resumen') resumen();
+}
+function pintaRepaso(logId) {
+  const box = $('rev'); if (!box || location.hash !== '#resumen' || (endId || sorted()[0]?.id) !== logId) return;
+  const v = S.rev?.log === logId ? S.rev : null;
+  if (repasando === logId) { box.innerHTML = '<h2>Repaso de la IA</h2><p class="mut">Repasando tu entreno…</p>'; return; }
+  if (!v) { box.innerHTML = ''; return; }
+  if (v.estado !== 'ok') { box.innerHTML = `<h2>Repaso de la IA</h2><p class="note">${v.estado === 'sinclave' ? 'Falta la clave: <a href="#ajustes">ponla en Ajustes</a>.' : esc(v.texto)}</p><div class="btns"><button id="rev-otra">Reintentar</button></div>`; $('rev-otra').onclick = () => repasar(logId); return; }
+  box.innerHTML = `<h2>Repaso de la IA</h2><p>${esc(v.texto)}</p>${v.cambios.filter(id => S.aj[id]).map(id => `<div class="card"><b>${EX[id].n}: ${brief(id, S.aj[id].sets)}</b><p>${esc(S.aj[id].why)}</p><div class="btns"><button data-quita="${id}">Deshacer</button></div></div>`).join('')}${v.preguntas.map((p, i) => `<div class="card"><b>${esc(p.txt)}</b>${p.tipo === 'subir_nivel' ? `<div class="btns">${p.st ? `<span class="mut">${p.st === 'si' ? 'Aplicado.' : 'Descartado.'}</span>` : `<button class="yes" data-si="${i}">Sí</button><button data-nop="${i}">No</button>`}</div>` : '<p class="mut sm">No se cambia nada. Si te interesa, lo hablamos.</p>'}</div>`).join('')}`;
+  box.querySelectorAll('[data-quita]').forEach(b => b.onclick = () => { delete S.aj[b.dataset.quita]; save(); resumen(); });
+  box.querySelectorAll('[data-si]').forEach(b => b.onclick = () => { const p = v.preguntas[b.dataset.si]; p.st = 'si'; setLv(p.ejercicio, CHAIN[p.ejercicio]); save(); resumen(); });
+  box.querySelectorAll('[data-nop]').forEach(b => b.onclick = () => { v.preguntas[b.dataset.nop].st = 'no'; save(); resumen(); });
+}
 
 // ---------- Navegación ----------
 const pages = { hoy, rutina, progreso, historial, ajustes, resumen, asistente };

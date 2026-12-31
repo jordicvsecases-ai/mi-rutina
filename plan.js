@@ -45,4 +45,6 @@ function descarga(logs, hoy, last, no) { // 2 semanas seguidas bajando en 3 o m√
   if (flo[0] && flo[1] && flo[0] + flo[1] >= 3) return `Has tenido ${flo[0] + flo[1]} d√≠as flojos en 2 semanas.`;
   return null;
 }
+// Con los ejercicios repetidos ya unificados
+Object.assign(ALT, { m1: ['s4', 'm3'], m2: ['s4', 'm1'], m3: ['s4'], s2: ['m1', 'm3'], m5: [], d1: [], x2: ['x3'], x3: ['x2'], s3: ['x2'], x5: ['d2', 'x6'], x6: ['x5', 'd2'], d9: ['x5', 'd2'] });
 if (typeof module !== 'undefined') module.exports = { ALT, CHAIN, diaPlan, soft, subida, descarga };

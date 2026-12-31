@@ -115,7 +115,7 @@ const GRIP = {
   m1: ['p', 'Manos algo más abiertas que los hombros (líneas rojas). Pulgar cerrado alrededor de la barra.'], m2: ['p', 'Manos algo más abiertas que los hombros (líneas rojas).'],
   m3: ['n', 'Codos un poco doblados.', 'Asiento: agarres a la altura del pecho'], m4: ['n', 'Si la máquina no tiene agarre neutro, usa el que traiga.', 'Asiento: agarres más o menos a la altura de los hombros'],
   m5: ['n', 'Una sola mano.'], m6: ['n', 'Una sola mano.'], m7: ['p', 'Una sola mano, con la palma hacia el suelo.'],
-  x1: ['', 'El más abierto de la máquina. Lo dibujo con las palmas hacia delante, que es lo habitual en el agarre ancho.'], x2: ['n', 'Codos pegados al cuerpo.', 'Asiento: agarres a la altura de la parte baja del pecho'],
+  x1: ['', 'El más abierto de la máquina. Lo dibujo con las palmas hacia delante, que es lo habitual en el agarre ancho.'], x2: ['n', 'Codos pegados al cuerpo.', 'Asiento: agarres a la altura de la parte baja del pecho. En el tuyo, el 6'],
   x3: ['n', 'Manos juntas.'], x4: ['n', 'Codos un poco doblados.', 'Asiento: agarres a la altura de los hombros'], x5: ['s', 'Una sola mano.'], x6: ['s', 'Una sola mano, por el centro del mango.'], x7: ['n', 'Una mancuerna a cada lado del cuerpo.'],
   j1: ['', 'Pies a la anchura de los hombros (líneas rojas), con toda la planta apoyada.'], j8: ['p', 'Manos algo más abiertas que las piernas. La barra baja rozando los muslos.'],
   s1: ['n', 'Una mano en cada punta de la barra.'], s2: ['', 'Semineutro: a medio camino entre prono y neutro, con las mancuernas en diagonal.', 'Banco: inclinado 15-30º'], s3: ['p', 'Manos más abiertas que los hombros (líneas rojas), codos abiertos.'],
@@ -144,3 +144,18 @@ const WORK = {
 };
 // Niveles: mejora media respecto a tu primera marca en los ejercicios principales de cada músculo.
 const LEVELS = [[50, 'Diamante'], [35, 'Platino'], [20, 'Oro'], [10, 'Plata'], [5, 'Bronce'], [-1e9, 'Inicio']];
+
+// Ejercicios repetidos en dos días: comparten historial y progreso. Cada día mantiene sus series y repeticiones.
+const GRUPOS = [['m5', 'd1'], ['s2', 'm2'], ['x3', 's3'], ['x6', 'd9'], ['j6', 's8']];
+const GR = id => GRUPOS.find(g => g.includes(id)) || [id];
+const igual = (id, de) => { // el ejercicio «id» pasa a verse como «de»
+  for (const o of [PIC, GRIP, GPIC, CABLE, TOOL, PNOTE, WORK]) { if (o[de] !== undefined) o[id] = o[de]; else delete o[id]; } };
+Object.assign(EX.d1, { n: EX.m5.n, g: EX.m5.g, side: 1, note: 'Empieza por el brazo más flojo y haz con el otro las mismas repeticiones, con el mismo peso.' }); delete EX.d1.st; igual('d1', 'm5');
+Object.assign(EX.m2, { n: EX.s2.n, g: EX.s2.g }); igual('m2', 's2');
+Object.assign(EX.d9, { n: EX.x6.n, g: EX.x6.g }); delete EX.d9.st; igual('d9', 'x6');
+Object.assign(EX.s3, { n: EX.x3.n, g: EX.x3.g }); igual('s3', 'x3');
+// Pesos que existen de verdad en el gimnasio
+const MANCUERNAS = [...Array.from({ length: 10 }, (_, i) => i + 1), ...Array.from({ length: 15 }, (_, i) => 12 + 2 * i)];
+const MINIPESAS = Array.from({ length: 25 }, (_, k) => [7 * k, 7 * k + 2.5, 7 * k + 5]).flat(); // placas de 7 y una o dos mini pesas de 2,5
+const escalera = id => TOOL[id] === 'man' ? MANCUERNAS : id === 'x1' || id === 'x4' ? MINIPESAS : null;
+const cerca = (L, w) => L.reduce((a, v, i) => Math.abs(v - w) < Math.abs(L[a] - w) ? i : a, 0);

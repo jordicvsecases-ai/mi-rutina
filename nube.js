@@ -5,8 +5,8 @@ const Nube = (() => {
   try { const o = JSON.parse(localStorage.getItem(K)); if (o && /^https?:\/\//.test(o.url) && o.code) N = { url: o.url, code: o.code, since: +o.since || 0, sent: o.sent || {} }; } catch {}
   const keep = () => { try { N ? localStorage.setItem(K, JSON.stringify(N)) : localStorage.removeItem(K); } catch {} };
   const say = t => { note = t; H?.changed(); }, status = () => note || (N ? 'Conectado. Pendiente de sincronizar.' : 'Sin conectar: tus datos están solo en este dispositivo.');
-  async function call(path, body, n = N) {
-    if (!n) throw Error('Conecta antes tu perfil.'); let r; const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 20000);
+  async function call(path, body, n = N, ms = 20000) {
+    if (!n) throw Error('Conecta antes tu perfil.'); let r; const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
     try { r = await fetch(n.url + path, path ? { method: 'POST', signal: ctl.signal, headers: { authorization: 'Bearer ' + n.code, 'content-type': 'application/json' }, body: JSON.stringify(body || {}) } : { signal: ctl.signal }); } catch { throw Error('No llego a tu servidor. Revisa la dirección y tu conexión.'); } finally { clearTimeout(t); }
     const j = await r.json().catch(() => null); if (!r.ok) throw Error(j?.error || 'Tu servidor no responde bien.'); if (!j) throw Error('Esa dirección no es la de tu servidor.'); return j;
   }

@@ -6,8 +6,22 @@ const IA = (() => {
   const get = () => { try { const o = JSON.parse(localStorage.getItem(K)); if (o && typeof o.key === 'string') return { prov: provOk(o.prov), key: o.key, at: +o.at || (o.key ? 1 : 0) }; } catch {} return { prov: 'openrouter', key: '', at: 0 }; };
   const set = (prov, key, at) => { at ||= Math.max(Date.now(), get().at + 1); try { localStorage.setItem(K, JSON.stringify({ prov, key, at })); return true; } catch { return false; } };
   const err = (m, retry) => Object.assign(Error(m), { retry, mine: true });
+  // Gasto de DeepSeek en este dispositivo, por meses. Precios en $ por millón de tokens (31 dic 2026); en hora punta, el doble.
+  const G = 'rutina.v1.gasto', gastos = () => { try { return JSON.parse(localStorage.getItem(G)) || {}; } catch { return {}; } };
+  const mes = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+  function apunta(u, now = new Date()) {
+    if (!u) return; const h = now.getUTCHours(), d = now.getUTCDay(), punta = d > 0 && d < 6 && (h >= 1 && h < 4 || h >= 6 && h < 10);
+    const hit = +u.prompt_cache_hit_tokens || 0, miss = u.prompt_cache_miss_tokens != null ? +u.prompt_cache_miss_tokens || 0 : Math.max(0, (+u.prompt_tokens || 0) - hit), out = +u.completion_tokens || 0;
+    const o = gastos(), m = o[mes()] || { usd: 0, n: 0 }; m.usd += (hit * .003 + miss * .15 + out * .6) / 1e6 * (punta ? 2 : 1); m.n++; o[mes()] = m; try { localStorage.setItem(G, JSON.stringify(o)); } catch {}
+  }
+  const gasto = () => gastos()[mes()] || { usd: 0, n: 0 };
+  async function saldo() { // lo que queda en la cuenta: lo dice DeepSeek y vale para todas tus claves
+    const { key } = get(), ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 15000);
+    try { const r = await fetch('https://api.deepseek.com/user/balance', { signal: ctl.signal, headers: { authorization: 'Bearer ' + key } }); if (!r.ok) return null; const j = await r.json(), b = j.balance_infos?.find(x => x.currency === 'USD') || j.balance_infos?.[0]; return b && isFinite(+b.total_balance) ? { total: +b.total_balance, moneda: String(b.currency) } : null; }
+    catch { return null; } finally { clearTimeout(t); }
+  }
   async function call(prov, key, model, system, msgs) {
-    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 25000); let r, j;
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 60000); let r, j;
     try {
       const chat = [{ role: 'system', content: system }, ...msgs.map(m => ({ role: m.yo ? 'user' : 'assistant', content: m.t }))];
       r = prov === 'openrouter'
@@ -32,6 +46,7 @@ const IA = (() => {
       if (r.status === 404) throw err('Ese modelo de IA ya no existe. Hay que actualizar la app.', true);
       throw err(r.status >= 500 ? 'La IA está saturada. Prueba en un rato.' : 'La IA no ha aceptado la pregunta. Prueba con otras palabras.', r.status >= 500);
     }
+    if (prov === 'deepseek') apunta(j.usage);
     const txt = prov === 'gemini' ? (j.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('') : j.choices?.[0]?.message?.content || '';
     if (!txt) throw err('La IA no ha contestado a eso. Prueba con otras palabras.', prov === 'openrouter');
     return txt;
@@ -47,5 +62,5 @@ const IA = (() => {
     for (const m of MODELS[prov]) { try { return read(await call(prov, key, m, system, L)); } catch (e) { last = e; if (!e.retry) throw e; } }
     throw last;
   }
-  return { get, set, ask, read, provOk };
+  return { get, set, ask, read, provOk, gasto, saldo };
 })();
